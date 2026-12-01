@@ -85,6 +85,67 @@ class TestEmailSenderInit:
 
 
 class TestEmailSenderProcessing:
+    @pytest.mark.parametrize(
+        'flags, label',
+        [
+            ({'full_text': True}, 'full-text'),
+            ({'has_ementa': True}, 'ementa'),
+            ({'ai_generated': True}, 'ia'),
+            ({}, 'recort'),
+        ],
+    )
+    @patch('dags.ro_dou_src.notification.email_sender.send_email')
+    def test_sends_sanitized_table(
+        self, mock_send_email, mock_report_config_send_email, flags, label
+    ):
+        sender = EmailSender(mock_report_config_send_email)
+        document = {
+            'section': 'Seção 3',
+            'title': 'Documento sintético',
+            'href': 'https://example.com/documento',
+            'date': '02/09/2021',
+            'abstract': (
+                '<table style="display:none"><caption>Itens</caption>'
+                '<thead><tr><th colspan="2">Descrição</th></tr></thead>'
+                '<tbody><tr><td rowspan="2"><%%>termo</%%></td>'
+                '<td onclick="alert(1)">Primeiro'
+                '<a href="https://evil.example">link</a>'
+                '<img src="https://tracker.example/pixel">'
+                '<script>alert(1)</script><style>td{display:none}</style>'
+                '</td></tr><tr><td>Segundo</td></tr></tbody></table>'
+            ),
+            **flags,
+        }
+        report = [{
+            'header': 'Seção 3',
+            'department': [],
+            'department_ignore': [],
+            'pubtype': [],
+            'result': {'single_group': {'all_publications': {'single_department': [document]}}},
+        }]
+
+        sender.send_report(search_report=report, report_date='2024-04-01')
+
+        mock_send_email.assert_called_once()
+        content = mock_send_email.call_args.kwargs['html_content']
+        abstract = BeautifulSoup(content, 'html.parser').select_one('div.abstract')
+        assert abstract.select_one(f'span.tag.{label}') is not None
+        table = abstract.table
+        assert table is not None
+        assert table.caption.text == 'Itens'
+        assert table.thead.th['colspan'] == '2'
+        assert table.tbody.td['rowspan'] == '2'
+        assert [cell.get_text(strip=True) for cell in table.select('tbody td')] == [
+            'termo', 'Primeirolink', 'Segundo',
+        ]
+        assert table.select_one('td span.highlight').text == 'termo'
+        assert table.attrs == {}
+        assert table.find(['a', 'img', 'script', 'style']) is None
+        assert not table.select('[onclick], [style]')
+        assert 'evil.example' not in content
+        assert 'tracker.example' not in content
+        assert 'alert(1)' not in content
+
     def test_generate_email_content(self, mock_report_config):
         sender = EmailSender(mock_report_config)
 
