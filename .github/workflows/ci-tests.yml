@@ -14,6 +14,28 @@ on:
 
 jobs:
 
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: azure/setup-helm@v4.3.0
+      with:
+        version: v3.17.4
+    - name: Chart lint and render tests
+      run: |
+        python3 -m venv /tmp/ro-dou-chart-tests
+        /tmp/ro-dou-chart-tests/bin/pip install PyYAML==6.0.3
+        helm lint helm/ro-dou
+        helm template ro-dou helm/ro-dou > /dev/null
+        /tmp/ro-dou-chart-tests/bin/python -m unittest discover -s helm/ro-dou/tests -v
+    - name: Git-sync local repository integration
+      env:
+        GITSYNC_DOCKER_TESTS: "1"
+      run: |
+        docker pull registry.k8s.io/git-sync/git-sync:v4.8.1
+        docker pull python:3.10-bookworm
+        /tmp/ro-dou-chart-tests/bin/python -m unittest discover -s helm/ro-dou/tests -p test_git_sync_runtime.py -v
+
   tests:
 
     runs-on: ubuntu-latest

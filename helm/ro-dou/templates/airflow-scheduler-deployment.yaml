@@ -13,10 +13,21 @@ spec:
       app.kubernetes.io/instance: {{ .Release.Name }}
   template:
     metadata:
+      {{- if .Values.gitSync.enabled }}
+      annotations:
+        checksum/airflow-config: {{ include (print $.Template.BasePath "/airflow-configmap.yaml") . | sha256sum }}
+      {{- end }}
       labels:
         app: airflow-scheduler
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      {{- if .Values.gitSync.enabled }}
+      securityContext:
+        fsGroup: 65533
+      initContainers:
+        {{- include "ro-dou.gitSync.container" (dict "root" . "oneTime" true) | nindent 8 }}
+        {{- include "ro-dou.gitSync.checkConfig" . | nindent 8 }}
+      {{- end }}
       containers:
         - name: airflow-scheduler
           image: {{ .Values.airflow.image.repository }}:{{ .Values.airflow.image.tag }}
@@ -30,17 +41,17 @@ spec:
           volumeMounts:
             - name: airflow-logs
               mountPath: /opt/airflow/logs
-            {{- if .Values.gitRsync.enabled }}
-            - name: dag-confs
-              mountPath: {{ .Values.gitRsync.targetDir | quote }}
-              readOnly: true
+            {{- if .Values.gitSync.enabled }}
+            {{- include "ro-dou.gitSync.airflowMount" . | nindent 12 }}
             {{- end }}
+        {{- if .Values.gitSync.enabled }}
+        {{- include "ro-dou.gitSync.container" (dict "root" . "oneTime" false) | nindent 8 }}
+        {{- end }}
       volumes:
         - name: airflow-logs
           persistentVolumeClaim:
             claimName: {{ include "ro-dou.fullname" . }}-airflow-logs-pvc
-        {{- if .Values.gitRsync.enabled }}
+        {{- if .Values.gitSync.enabled }}
         - name: dag-confs
-          persistentVolumeClaim:
-            claimName: {{ include "ro-dou.gitRsync.claimName" . }}
+          emptyDir: {}
         {{- end }}
