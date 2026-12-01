@@ -70,39 +70,29 @@ airflow:
     storage: 1Gi
     storageClassName: ""
 
-# Synchronize DAG configuration files from Git (optional)
-gitRsync:
+# Synchronize DAG configuration files locally in each Airflow pod (optional).
+gitSync:
   enabled: false
-  schedule: "*/5 * * * *"
+  image:
+    repository: registry.k8s.io/git-sync/git-sync
+    tag: v4.8.1
+    pullPolicy: IfNotPresent
+  repository: ""
+  ref: main
+  # Relative folder in the repository; empty uses the repository root.
+  sourceDir: ""
+  period: 5m
+  syncTimeout: 120s
   env:
     HTTP_PROXY: ""
     HTTPS_PROXY: ""
     NO_PROXY: ""
-  image:
-    repository: alpine
-    tag: "3.24"
-    pullPolicy: IfNotPresent
-  repository: ""
-  branch: main
-  # Relative folder inside the repository to synchronize. Leave empty to
-  # synchronize the repository root.
-  sourceDir: ""
-  targetDir: /opt/airflow/dags/ro_dou/dag_confs
-  targetOwner:
-    # The official Airflow image runs as UID 50000 in the root group.
-    uid: 50000
-    gid: 0
   secret:
-    # Name of an existing Secret containing a Git HTTPS token. Leave empty for
-    # public repositories.
+    # Existing Secret with an HTTPS token; empty for public repositories.
     name: ""
     key: token
-  persistence:
-    # Use an existing claim instead of creating one when this value is set.
-    existingClaim: ""
-    storage: 1Gi
-    storageClassName: ""
-    accessMode: ReadWriteOnce
+    username: x-access-token
+  resources: {}
 
 # PostgreSQL configuration
 postgres:

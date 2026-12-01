@@ -3,10 +3,44 @@
 
 import pandas as pd
 import pytest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from dags.ro_dou_src import dou_dag_generator as generator_module
 from dags.ro_dou_src.dou_dag_generator import _channel_name_from_url, merge_results
 from dags.ro_dou_src.notification.email_sender import EmailSender, repack_match
 from airflow.sdk.definitions.asset import Dataset
 from airflow.timetables.assets import AssetOrTimeSchedule
+
+
+def test_generate_dags_follows_updated_checkout_symlink(dag_gen, tmp_path, monkeypatch):
+    """A stable config path must see the commit newly published by git-sync."""
+    first = tmp_path / "commit-a"
+    second = tmp_path / "commit-b"
+    for directory, dag_id in ((first, "synced_a"), (second, "synced_b")):
+        configs = directory / "dag_confs"
+        configs.mkdir(parents=True)
+        (configs / "clipping.yaml").write_text(dag_id)
+        monkeypatch.setitem(generator_module.__dict__, dag_id, None)
+    link = tmp_path / "repo"
+    link.symlink_to(first, target_is_directory=True)
+    monkeypatch.setattr(dag_gen, "YAMLS_DIR_LIST", [str(link / "dag_confs")])
+    # Isolate file discovery from YAML validation and DAG construction.
+    monkeypatch.setattr(dag_gen, "parser", lambda path: SimpleNamespace(
+        parse=lambda: SimpleNamespace(id=Path(path).read_text())
+    ))
+    create = Mock(return_value=object())
+    monkeypatch.setattr(dag_gen, "create_dag", create)
+
+    dag_gen.generate_dags()
+    assert create.call_args.args[0].id == "synced_a"
+    next_link = tmp_path / "next"
+    next_link.symlink_to(second, target_is_directory=True)
+    next_link.replace(link)
+    dag_gen.generate_dags()
+    assert create.call_args.args[0].id == "synced_b"
+    assert create.call_count == 2
 
 
 def test_repack_match(report_example):

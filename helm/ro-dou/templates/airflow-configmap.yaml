@@ -7,6 +7,12 @@ metadata:
     app: airflow
 data:
 {{- range $key, $value := .Values.airflow.config }}
+  {{- if not (and $.Values.gitSync.enabled (eq $key "RO_DOU__DAG_CONF_DIR")) }}
   {{ $key }}: {{ $value | quote }}
+  {{- end }}
 {{- end }}
   AIRFLOW__CORE__EXECUTION_API_SERVER_URL: {{ printf "http://%s-airflow-api-server:%v/execution/" (include "ro-dou.fullname" .) .Values.airflow.apiServer.port | quote }}
+
+  {{- if .Values.gitSync.enabled }}
+  RO_DOU__DAG_CONF_DIR: {{ include "ro-dou.gitSync.configDir" . | quote }}
+  {{- end }}

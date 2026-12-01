@@ -1,0 +1,10 @@
+{{- if dig "gitRsync" "enabled" false .Values.AsMap }}
+{{- fail "gitRsync.enabled is no longer supported. Migrate to gitSync.enabled; branch becomes ref, schedule becomes period. Back up the old PVC before upgrading. See the chart README." }}
+{{- end }}
+{{- if .Values.gitSync.enabled }}
+{{- $repo := required "gitSync.repository is required when gitSync is enabled" .Values.gitSync.repository }}
+{{- $source := .Values.gitSync.sourceDir }}
+{{- if or (hasPrefix "/" $source) (contains ":" $source) (regexMatch "(^|/)\\.\\.(/|$)" $source) }}
+{{- fail "gitSync.sourceDir must be a relative path inside the repository, without '..' segments or ':'" }}
+{{- end }}
+{{- end }}

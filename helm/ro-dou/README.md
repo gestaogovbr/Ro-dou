@@ -99,20 +99,20 @@ Os principais valores configuráveis são:
 | `airflow.dagProcessor.replicas` | Réplicas do processador de DAGs | `1` |
 | `airflow.pvc.storage` | Espaço solicitado para os logs do Airflow | `1Gi` |
 | `airflow.pvc.storageClassName` | `StorageClass` usada pelos logs do Airflow | `""` |
-| `gitRsync.enabled` | Sincroniza as configurações das DAGs de um repositório Git | `false` |
-| `gitRsync.schedule` | Agendamento do CronJob de sincronização | `*/5 * * * *` |
-| `gitRsync.repository` | URL HTTPS do repositório Git | `""` |
-| `gitRsync.branch` | Branch sincronizada | `main` |
-| `gitRsync.sourceDir` | Diretório relativo dentro do repositório; vazio sincroniza a raiz | `""` |
-| `gitRsync.targetDir` | Diretório montado nos componentes do Airflow | `/opt/airflow/dags/ro_dou/dag_confs` |
-| `gitRsync.targetOwner.uid` | UID proprietário do diretório e dos arquivos sincronizados | `50000` |
-| `gitRsync.targetOwner.gid` | GID proprietário do diretório e dos arquivos sincronizados | `0` |
-| `gitRsync.secret.name` | Secret existente que contém o token Git; vazio para repositórios públicos | `""` |
-| `gitRsync.secret.key` | Chave do token dentro do Secret | `token` |
-| `gitRsync.persistence.existingClaim` | PVC existente para os arquivos sincronizados; vazio cria um PVC | `""` |
-| `gitRsync.persistence.storage` | Espaço solicitado para as configurações das DAGs | `1Gi` |
-| `gitRsync.persistence.storageClassName` | `StorageClass` usada pelas configurações das DAGs | `""` |
-| `gitRsync.persistence.accessMode` | Modo de acesso do PVC das configurações das DAGs | `ReadWriteOnce` |
+| `gitSync.enabled` | Sincronização local por pod, com init container e sidecar | `false` |
+| `gitSync.image.repository` | Imagem oficial do sincronizador | `registry.k8s.io/git-sync/git-sync` |
+| `gitSync.image.tag` | Versão do git-sync v4 | `v4.8.1` |
+| `gitSync.image.pullPolicy` | Política de download | `IfNotPresent` |
+| `gitSync.repository` | URL HTTPS do repositório Git | `""` |
+| `gitSync.ref` | Branch, tag ou commit sincronizado | `main` |
+| `gitSync.sourceDir` | Diretório relativo dos YAMLs; vazio usa a raiz | `""` |
+| `gitSync.period` | Intervalo entre sincronizações (duração, não expressão cron) | `5m` |
+| `gitSync.syncTimeout` | Timeout por sincronização | `120s` |
+| `gitSync.secret.name` | Secret existente com o token HTTPS; vazio para repositório público | `""` |
+| `gitSync.secret.key` | Chave do token no Secret | `token` |
+| `gitSync.secret.username` | Usuário para autenticação HTTPS | `x-access-token` |
+| `gitSync.env` | Proxies `HTTP_PROXY`, `HTTPS_PROXY` e `NO_PROXY` | valores vazios |
+| `gitSync.resources` | Requests e limits do init container e sidecar | `{}` |
 | `airflow.secrets.AIRFLOW__CORE__FERNET_KEY` | Chave Fernet usada pelo Airflow | valor de desenvolvimento (**altere em produção**) |
 | `airflow.secrets.AIRFLOW__API_AUTH__JWT_SECRET` | Chave de assinatura dos tokens JWT | valor de desenvolvimento (**altere em produção**) |
 | `airflow.secrets.AIRFLOW__API__SECRET_KEY` | Chave secreta do servidor de API | valor de desenvolvimento (**altere em produção**) |
@@ -295,36 +295,103 @@ padrão do Airflow usam HTTP sem credenciais, e a validação do certificado
 
 ## Sincronização das configurações das DAGs via Git
 
-O git-rsync é desabilitado por padrão. Quando habilitado, o chart cria um
-CronJob e, salvo quando `existingClaim` é informado, um PVC dedicado. Esse PVC
-é montado no servidor de API, scheduler e processador de DAGs do Airflow. Após
-cada sincronização, o CronJob define o proprietário do diretório e de seus
-arquivos como UID `50000` e GID `0`, usados pela imagem oficial do Airflow.
+O `gitSync` é desabilitado por padrão. Quando habilitado, cada pod do
+servidor de API, scheduler e processador de DAGs recebe um volume `emptyDir`
+próprio, um init container `git-sync-init`, uma verificação do diretório com a imagem
+do Airflow e um sidecar convencional `git-sync`.
+Não há CronJob nem PVC para as configurações das DAGs. A imagem oficial já
+contém o Git; nenhum pacote é instalado durante a inicialização.
 
-Para um repositório público:
+O init container precisa concluir a primeira sincronização antes de iniciar o
+Airflow. Em seguida, `git-sync-check-config` verifica a existência e o acesso
+ao diretório usando o mesmo usuário da imagem do Airflow. Se o diretório
+estiver ausente, corrija `sourceDir` ou o repositório e recrie o pod para
+sincronizar novamente. Alterações de configuração disparam rollout dos pods. Falhas de autenticação ou rede mantêm o pod em inicialização, com
+novas tentativas pelo Kubernetes. O sidecar consulta o Git a cada `5m`; se
+falhar, reinicia e mantém o último checkout local disponível. Pods podem
+observar commits em momentos diferentes. Ao recriar um pod, o volume é vazio
+e uma nova sincronização inicial é obrigatória.
+
+Para um repositório público com os YAMLs em `dag_confs/`:
 
 ```yaml
-gitRsync:
+gitSync:
   enabled: true
   repository: https://github.com/sua-organizacao/dag-confs.git
-  branch: main
+  ref: main
+  sourceDir: dag_confs
+  period: 5m
 ```
 
-Para um repositório privado, crie previamente um Secret com um token HTTPS e
-informe seu nome:
+Deixe `sourceDir: ""` se os YAMLs estiverem na raiz do repositório. Use um
+diretório existente, relativo ao checkout, sem segmentos `..` nem `:`.
+O chart deriva `RO_DOU__DAG_CONF_DIR` como
+`/opt/airflow/git-sync/repo/<sourceDir>` e substitui o valor dessa variável em
+`airflow.config` enquanto `gitSync` estiver habilitado. O Airflow lê o volume
+somente para leitura, através do symlink `repo` atualizado atomicamente pelo
+sincronizador; não use `subPath` para montar o checkout.
 
-```bash
-kubectl create secret generic git-token --from-literal=token=SEU_TOKEN
-```
+Para repositórios privados, crie um Secret fora do chart contendo a chave
+`token` e informe somente sua referência:
 
 ```yaml
-gitRsync:
+gitSync:
   enabled: true
   repository: https://github.com/sua-organizacao/dag-confs.git
   secret:
     name: git-token
     key: token
+    username: x-access-token
 ```
+
+O token fica disponível apenas aos sincronizadores. Não inclua credenciais
+na URL do repositório. Para outros provedores HTTPS, ajuste `secret.username`.
+Os sincronizadores executam como UID/GID `65533`, sem root; o pod usa
+`fsGroup: 65533` para permitir escrita no `emptyDir`. O Airflow continua
+usando o usuário da sua imagem e precisa conseguir ler os YAMLs publicados.
+Submódulos Git não são sincronizados.
+
+Para validar o chart localmente, com Helm 3, Python e PyYAML disponíveis:
+
+```bash
+helm lint helm/ro-dou
+helm template ro-dou helm/ro-dou > /dev/null
+python3 -m unittest discover -s helm/ro-dou/tests -v
+```
+
+O teste de integração é opcional localmente e executado na CI. Requer Docker,
+Git e as imagens `registry.k8s.io/git-sync/git-sync:v4.8.1` e
+`python:3.10-bookworm`; usa somente um repositório sintético temporário:
+
+```bash
+GITSYNC_DOCKER_TESTS=1 python3 -m unittest discover -s helm/ro-dou/tests -v
+```
+
+### Migração de gitRsync (chart anterior à versão 0.7.0)
+
+1. Confirme que todos os YAMLs necessários estão versionados no Git e faça
+   backup do PVC antigo. O Helm pode excluir o PVC criado pelo chart ao
+   removê-lo do manifesto durante o upgrade. Se precisar retê-lo, faça primeiro
+   um upgrade intermediário usando o chart antigo com a anotação
+   `helm.sh/resource-policy: keep` no template desse PVC; confirme que a anotação
+   consta do manifesto armazenado da release antes de instalar o novo chart.
+   PVCs fornecidos por `existingClaim` não eram gerenciados pelo chart.
+2. Remova o bloco `gitRsync` do arquivo de valores e configure `gitSync`.
+   Copie `repository`, `sourceDir`, `secret.name`, `secret.key` e proxies;
+   converta `branch` em `ref` e `schedule` em `period` (por exemplo,
+   `*/5 * * * *` passa a `5m`). As opções `persistence`, `targetOwner` e
+   `targetDir` deixam de existir.
+3. Renderize os manifests antes do upgrade. `gitRsync.enabled: true` causa
+   erro explícito, mesmo que `gitSync` também esteja habilitado. Evite
+   `--reuse-values`: remova os valores legados e forneça o arquivo migrado.
+4. Após o upgrade, acompanhe `git-sync-init` e `git-sync` com `kubectl logs`
+   e confirme as DAGs na interface do Airflow. A remoção manual de volumes
+   antigos é uma operação separada, após verificar backup e retenção.
+
+> **Limitação de logs:** o PVC de logs do Airflow continua compartilhado com
+> acesso `ReadWriteOnce`. Esta mudança elimina a disputa pelo volume dos
+> YAMLs; pods em nós diferentes ainda podem sofrer `FailedAttachVolume` por
+> causa dos logs. Essa arquitetura de armazenamento requer tratamento separado.
 
 
 ## Serviços
@@ -352,8 +419,9 @@ kubectl port-forward service/rodou-ro-dou-smtp4dev 5001:5001
 ## Persistência
 
 O chart cria um PVC para os logs do Airflow, um volume persistente para os
-dados do PostgreSQL e, quando habilitados, volumes para o OpenSearch e o
-git-rsync. Ajuste a `StorageClass`, o modo de acesso e o tamanho dos volumes de
+dados do PostgreSQL e, quando habilitado, um volume para o OpenSearch. As
+configurações sincronizadas por Git usam `emptyDir` local por pod. Ajuste a
+`StorageClass`, o modo de acesso e o tamanho dos volumes persistentes de
 acordo com o cluster antes da instalação.
 
 O PostgreSQL grava os dados em `/var/lib/postgresql/data/pgdata`, um
