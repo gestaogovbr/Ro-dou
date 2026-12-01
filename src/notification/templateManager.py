@@ -48,15 +48,21 @@ def markdown_to_html(value: str | None) -> Markup:
 # Tags permitidas no conteúdo vindo das fontes externas (DOU, INLABS,
 # Querido Diário, DOESP). Sem <a> e <img> para impedir links forjados e
 # pixels de rastreamento no e-mail institucional.
-_ALLOWED_CONTENT_TAGS = {"p", "br", "strong", "em", "b", "i", "span"}
+_ALLOWED_CONTENT_TAGS = {
+    "p", "br", "strong", "em", "b", "i", "span",
+    "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
+}
 
 _ALLOWED_URL_SCHEMES = {"http", "https"}
 
 
-def _keep_only_highlight_class(tag: str, attr: str, value: str) -> str | None:
-    """Mantém apenas ``class="highlight"`` em ``<span>`` (destaque do termo)."""
+def _filter_content_attribute(tag: str, attr: str, value: str) -> str | None:
+    """Preserva destaques e mesclagem de células, sem atributos de apresentação."""
     if tag == "span" and attr == "class" and value == "highlight":
         return value
+    if tag in {"th", "td"} and attr in {"colspan", "rowspan"}:
+        if value.isascii() and value.isdecimal() and value.strip("0"):
+            return value
     return None
 
 
@@ -68,8 +74,12 @@ def sanitize_html(value: str | None) -> Markup:
     sanitized = nh3.clean(
         str(value),
         tags=_ALLOWED_CONTENT_TAGS,
-        attributes={"span": {"class"}},
-        attribute_filter=_keep_only_highlight_class,
+        attributes={
+            "span": {"class"},
+            "th": {"colspan", "rowspan"},
+            "td": {"colspan", "rowspan"},
+        },
+        attribute_filter=_filter_content_attribute,
         clean_content_tags={"script", "style"},
         url_schemes=set(),
     )
