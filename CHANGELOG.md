@@ -1,6 +1,25 @@
 # Changelog
 
 ## What's Changed
+## [0.13.6] - 2026-12-08
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🚀 Outros
+* Update CHANGELOG.md for 0.13.5 by @github-actions[bot] in https://github.com/gestaogovbr/Ro-dou/pull/375
+* docs: adiciona vídeo do resumo executivo por IA by @HenriqueLopes741 in https://github.com/gestaogovbr/Ro-dou/pull/377
+* chore: atualiza a imagem do git-rsync para Alpine 3.24 by @lbarrosby in https://github.com/gestaogovbr/Ro-dou/pull/381
+* fix: grava os dados do PostgreSQL em subdiretório do volume no Helm by @lbarrosby in https://github.com/gestaogovbr/Ro-dou/pull/379
+* fix: ignora YAML inválido sem impedir a geração das demais DAGs by @lbarrosby in https://github.com/gestaogovbr/Ro-dou/pull/382
+* fix: define securityContext dos pods do Airflow no Helm by @lbarrosby in https://github.com/gestaogovbr/Ro-dou/pull/380
+* fix: restaura tabelas no corpo do e-mail com sanitização by @rafamolina1 in https://github.com/gestaogovbr/Ro-dou/pull/388
+
+## New Contributors
+* @lbarrosby made their first contribution in https://github.com/gestaogovbr/Ro-dou/pull/381
+* @rafamolina1 made their first contribution in https://github.com/gestaogovbr/Ro-dou/pull/388
+
+**Full Changelog**: https://github.com/gestaogovbr/Ro-dou/compare/0.13.5...0.13.6
+
 ## [0.13.5] - 2026-10-23
 <!-- Release notes generated using configuration in .github/release.yml at main -->
 
