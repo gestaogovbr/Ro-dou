@@ -1,0 +1,70 @@
+{{/* One definition for the initial clone and the periodic sidecar. */}}
+{{- define "ro-dou.gitSync.container" -}}
+{{- $root := .root -}}
+name: {{ .name }}
+image: {{ printf "%s:%s" $root.Values.gitSync.image.repository $root.Values.gitSync.image.tag | quote }}
+imagePullPolicy: {{ $root.Values.gitSync.image.pullPolicy }}
+args:
+  - {{ printf "--repo=%s" (required "gitSync.repository is required when enabled" $root.Values.gitSync.repository) | quote }}
+  - {{ printf "--ref=%s" $root.Values.gitSync.branch | quote }}
+  - {{ printf "--root=%s" $root.Values.gitSync.targetDir | quote }}
+  - {{ printf "--link=%s/repo" $root.Values.gitSync.targetDir | quote }}
+  - {{ printf "--period=%s" $root.Values.gitSync.period | quote }}
+  - "--max-failures=-1"
+  - "--depth=1"
+  - "--group-write=true"
+  {{- if .oneTime }}
+  - "--one-time=true"
+  {{- end }}
+  {{- if $root.Values.gitSync.secret.name }}
+  - {{ printf "--username=%s" $root.Values.gitSync.secret.username | quote }}
+  - "--password-file=/etc/git-secret/token"
+  {{- end }}
+env:
+  {{- range $key, $value := $root.Values.gitSync.env }}
+  - name: {{ $key }}
+    value: {{ $value | quote }}
+  {{- end }}
+securityContext:
+  runAsUser: 65533
+  runAsGroup: 65533
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+volumeMounts:
+  - name: dag-confs
+    mountPath: {{ $root.Values.gitSync.targetDir | quote }}
+  {{- if $root.Values.gitSync.secret.name }}
+  - name: git-token
+    mountPath: /etc/git-secret
+    readOnly: true
+  {{- end }}
+{{- end }}
+
+{{- define "ro-dou.gitSync.volumes" -}}
+- name: dag-confs
+  emptyDir: {}
+{{- if .Values.gitSync.secret.name }}
+- name: git-token
+  secret:
+    secretName: {{ .Values.gitSync.secret.name | quote }}
+    defaultMode: 0440
+    items:
+      - key: {{ .Values.gitSync.secret.key | quote }}
+        path: token
+{{- end }}
+{{- end }}
+
+{{- define "ro-dou.gitSync.configDir" -}}
+{{- $source := trimSuffix "/" (trimPrefix "./" .Values.gitSync.sourceDir) -}}
+{{- if or (hasPrefix "/" $source) (has ".." (splitList "/" $source)) (contains ":" $source) -}}
+{{- fail "gitSync.sourceDir must be a relative directory inside the repository" -}}
+{{- end -}}
+{{- $target := .Values.gitSync.targetDir -}}
+{{- if or (not (or (eq $target "/opt/airflow/git-sync") (hasPrefix "/opt/airflow/git-sync/" $target))) (has ".." (splitList "/" $target)) (has "." (splitList "/" $target)) (contains "//" $target) (hasSuffix "/" $target) (contains ":" $target) -}}
+{{- fail "gitSync.targetDir must be /opt/airflow/git-sync or a normalized child directory" -}}
+{{- end -}}
+{{- printf "%s/repo" (trimSuffix "/" .Values.gitSync.targetDir) -}}
+{{- if and $source (ne $source ".") -}}/{{ $source }}{{- end -}}
+{{- end }}
