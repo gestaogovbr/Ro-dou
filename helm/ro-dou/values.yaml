@@ -69,40 +69,39 @@ airflow:
   pvc:
     storage: 1Gi
     storageClassName: ""
+  # securityContext dos pods do api-server, scheduler e dag-processor. A
+  # imagem oficial do Airflow roda com UID 50000 no grupo root (GID 0); o
+  # fsGroup 0 faz o kubelet liberar escrita do grupo no PVC de logs, que em
+  # muitos provisionadores nasce pertencendo ao root. Use null para não definir nenhum.
+  podSecurityContext:
+    runAsUser: 50000
+    runAsGroup: 0
+    fsGroup: 0
+    fsGroupChangePolicy: OnRootMismatch
 
-# Synchronize DAG configuration files from Git (optional)
-gitRsync:
+# Git-sync init container and sidecar
+gitSync:
   enabled: false
-  schedule: "*/5 * * * *"
+  period: 300s
   env:
     HTTP_PROXY: ""
     HTTPS_PROXY: ""
     NO_PROXY: ""
   image:
-    repository: alpine
-    tag: "3.24"
+    repository: registry.k8s.io/git-sync/git-sync
+    tag: v4.7.1
     pullPolicy: IfNotPresent
   repository: ""
   branch: main
-  # Relative folder inside the repository to synchronize. Leave empty to
-  # synchronize the repository root.
+  # Relative directory containing YAMLs; empty means repository root.
   sourceDir: ""
-  targetDir: /opt/airflow/dags/ro_dou/dag_confs
-  targetOwner:
-    # The official Airflow image runs as UID 50000 in the root group.
-    uid: 50000
-    gid: 0
+  # Dedicated emptyDir mount; do not mount over the image DAGs.
+  targetDir: /opt/airflow/git-sync
   secret:
-    # Name of an existing Secret containing a Git HTTPS token. Leave empty for
-    # public repositories.
+    # Existing HTTPS token Secret; empty for public repositories.
     name: ""
     key: token
-  persistence:
-    # Use an existing claim instead of creating one when this value is set.
-    existingClaim: ""
-    storage: 1Gi
-    storageClassName: ""
-    accessMode: ReadWriteOnce
+    username: x-access-token
 
 # PostgreSQL configuration
 postgres:

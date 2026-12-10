@@ -17,11 +17,22 @@ spec:
         app: airflow-scheduler
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      {{- if .Values.gitSync.enabled }}
+      securityContext:
+        fsGroup: 65533
+      initContainers:
+        - {{- include "ro-dou.gitSync.container" (dict "root" . "name" "git-sync-init" "oneTime" true) | nindent 10 }}
+      {{- end }}
       containers:
         - name: airflow-scheduler
           image: {{ .Values.airflow.image.repository }}:{{ .Values.airflow.image.tag }}
           imagePullPolicy: {{ .Values.airflow.image.pullPolicy }}
           command: ["airflow", "scheduler"]
+          {{- if .Values.gitSync.enabled }}
+          env:
+            - name: RO_DOU__DAG_CONF_DIR
+              value: {{ include "ro-dou.gitSync.configDir" . | quote }}
+          {{- end }}
           envFrom:
             - secretRef:
                 name: {{ include "ro-dou.fullname" . }}-airflow-secrets
@@ -30,17 +41,18 @@ spec:
           volumeMounts:
             - name: airflow-logs
               mountPath: /opt/airflow/logs
-            {{- if .Values.gitRsync.enabled }}
+            {{- if .Values.gitSync.enabled }}
             - name: dag-confs
-              mountPath: {{ .Values.gitRsync.targetDir | quote }}
+              mountPath: {{ .Values.gitSync.targetDir | quote }}
               readOnly: true
             {{- end }}
+        {{- if .Values.gitSync.enabled }}
+        - {{- include "ro-dou.gitSync.container" (dict "root" . "name" "git-sync" "oneTime" false) | nindent 10 }}
+        {{- end }}
       volumes:
         - name: airflow-logs
           persistentVolumeClaim:
             claimName: {{ include "ro-dou.fullname" . }}-airflow-logs-pvc
-        {{- if .Values.gitRsync.enabled }}
-        - name: dag-confs
-          persistentVolumeClaim:
-            claimName: {{ include "ro-dou.gitRsync.claimName" . }}
+        {{- if .Values.gitSync.enabled }}
+        {{- include "ro-dou.gitSync.volumes" . | nindent 8 }}
         {{- end }}

@@ -4,7 +4,7 @@ Instruções para subir o Ro-DOU em um cluster Kubernetes 🚀🚀🚀
 
 O deploy no Kubernetes é feito pelo chart Helm em `helm/ro-dou`, que instala
 Airflow 3, PostgreSQL, SMTP4dev e, opcionalmente, OpenSearch e a
-sincronização das configurações das DAGs via Git (git-rsync).
+sincronização das configurações das DAGs via Git (git-sync).
 
 ## Pré-requisitos
 
@@ -78,35 +78,34 @@ Interface do SMTP4dev:
 kubectl port-forward service/rodou-ro-dou-smtp4dev 5001:5001
 ```
 
-## Sincronização dos `dag_confs` via Git (git-rsync)
+## Sincronização dos `dag_confs` via Git (git-sync)
 
-Em ambientes onde o Ro-DOU roda no Kubernetes, é comum manter as
-configurações das DAGs em uma pasta `dag_confs/`. Para sincronizar essas
-configurações a partir de um repositório Git sem rebuildar imagens, há um
-exemplo de solução `git-rsync` em `k8s/git-rsync/` que:
+No chart Helm, habilite `gitSync` para sincronizar os YAMLs sem reconstruir
+a imagem. A implementação usa git-sync
+oficial com init container e sidecar, sem CronJob ou PVC compartilhado:
 
-- provê um `ConfigMap` com um script `git-rsync.sh` que faz `git clone`/
-   `git pull` e usa `rsync` para atualizar o diretório alvo;
-- provê um `CronJob` que executa o script periodicamente (padrão: a cada
-   5 minutos).
-
-Como usar (passos rápidos):
-
-1. Ajuste `k8s/git-rsync/git-rsync-cronjob.yml` definindo `GIT_REPO`,
-    `GIT_BRANCH` e substitua `dag-confs-pvc` pelo nome do seu PVC destino.
-2. Aplique os manifests:
-
-```bash
-kubectl -n airflow-rodou apply -f k8s/git-rsync/git-rsync-configmap.yml
-kubectl -n airflow-rodou apply -f k8s/git-rsync/git-rsync-cronjob.yml
+```yaml
+gitSync:
+  enabled: true
+  repository: https://github.com/sua-organizacao/rodou-configuracoes.git
+  branch: main
+  sourceDir: dag_confs
+  period: 300s
+  targetDir: /opt/airflow/git-sync
 ```
 
-3. Para repositórios privados, prefira usar um token (PAT) via HTTPS:
+O processador de DAGs, o scheduler (LocalExecutor) e o servidor de API têm volumes `emptyDir`
+independentes. O Airflow inicia após a primeira sincronização e lê o link
+atômico `repo` em modo somente leitura. `RO_DOU__DAG_CONF_DIR` é definido pelo
+chart para incluir `sourceDir` nos três componentes.
+Falhas temporárias preservam a última revisão; recriar um pod exige um novo
+clone. Os arquivos originais da imagem não são sobrescritos.
 
-```bash
-kubectl -n airflow-rodou create secret generic git-token --from-literal=token=YOUR_GITHUB_TOKEN
-kubectl -n airflow-rodou apply -f k8s/git-rsync/git-rsync-cronjob.yml
-```
+Para Git privado, informe `gitSync.secret.name`, `key` (padrão `token`) e
+`username` (padrão `x-access-token`), referenciando um Secret HTTPS existente.
+Na migração, remova `schedule`, `persistence` e `targetOwner` e revise a
+retenção do antigo PVC Git antes de atualizar a instalação. Os manifests
+avulsos de `k8s/git-rsync/` são legados e não fazem parte desta implementação.
 
 !!! warning "Quem pode editar os YAMLs"
     Os arquivos sincronizados viram DAGs sem outra revisão. Proteja a branch
@@ -121,7 +120,7 @@ A pasta `helm/ro-dou` contém um
 [`README.md`](https://github.com/gestaogovbr/Ro-dou/blob/main/helm/ro-dou/README.md)
 com mais informações: tabela de parâmetros, exposição por Ingress,
 configuração de SMTP externo, OpenSearch e sincronização das configurações
-das DAGs via Git (git-rsync).
+das DAGs via Git (git-sync).
 
 Consulte também
 [`helm/ro-dou/values.yaml`](https://github.com/gestaogovbr/Ro-dou/blob/main/helm/ro-dou/values.yaml)
