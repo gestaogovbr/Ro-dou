@@ -17,12 +17,6 @@ spec:
         app: airflow-api-server
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
-      {{- if .Values.gitSync.enabled }}
-      securityContext:
-        fsGroup: 65533
-      initContainers:
-        - {{- include "ro-dou.gitSync.container" (dict "root" . "name" "git-sync-init" "oneTime" true) | nindent 10 }}
-      {{- end }}
       containers:
         - name: airflow-api-server
           image: {{ .Values.airflow.image.repository }}:{{ .Values.airflow.image.tag }}
@@ -42,11 +36,6 @@ spec:
               port: {{ .Values.airflow.apiServer.port }}
             initialDelaySeconds: 15
             periodSeconds: 10
-          {{- if .Values.gitSync.enabled }}
-          env:
-            - name: RO_DOU__DAG_CONF_DIR
-              value: {{ include "ro-dou.gitSync.configDir" . | quote }}
-          {{- end }}
           envFrom:
             - secretRef:
                 name: {{ include "ro-dou.fullname" . }}-airflow-secrets
@@ -55,21 +44,10 @@ spec:
           volumeMounts:
             - name: airflow-logs
               mountPath: /opt/airflow/logs
-            {{- if .Values.gitSync.enabled }}
-            - name: dag-confs
-              mountPath: {{ .Values.gitSync.targetDir | quote }}
-              readOnly: true
-            {{- end }}
-        {{- if .Values.gitSync.enabled }}
-        - {{- include "ro-dou.gitSync.container" (dict "root" . "name" "git-sync" "oneTime" false) | nindent 10 }}
-        {{- end }}
       volumes:
         - name: airflow-logs
           persistentVolumeClaim:
             claimName: {{ include "ro-dou.fullname" . }}-airflow-logs-pvc
-        {{- if .Values.gitSync.enabled }}
-        {{- include "ro-dou.gitSync.volumes" . | nindent 8 }}
-        {{- end }}
 ---
 apiVersion: v1
 kind: Service
