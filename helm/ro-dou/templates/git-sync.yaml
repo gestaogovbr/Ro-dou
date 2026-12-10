@@ -1,3 +1,6 @@
+{{- if (.Values.gitRsync).enabled }}
+{{- fail "gitRsync foi substituído por gitSync no chart 0.7.0. Migre os valores para gitSync (veja helm/ro-dou/README.md, seção de sincronização via Git)." }}
+{{- end }}
 {{/* One definition for the initial clone and the periodic sidecar. */}}
 {{- define "ro-dou.gitSync.container" -}}
 {{- $root := .root -}}
