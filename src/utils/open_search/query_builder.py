@@ -20,6 +20,9 @@ class OpenSearchQueryBuilder:
     - ``identifica``, ``titulo``, ``subtitulo``, ``name``: title/name filters
       (match-phrase).
     - ``terms_ignore``: exact phrases to exclude from ``texto_plain``.
+    - ``terms_ignore_scope``: ``PUBLICATION`` (default) excludes publications
+      containing an ignored phrase; ``OCCURRENCE`` only disregards ``texto``
+      matches that overlap an ignored phrase.
 
     Example usage::
 
@@ -77,6 +80,53 @@ class OpenSearchQueryBuilder:
                 field: {
                     **match_params,
                 }
+            }
+        }
+
+    @classmethod
+    def build_occurrence_clause(
+        cls, field: str, term: str, match_phrase: bool, ignored_terms: list
+    ) -> dict:
+        """Build a clause matching ``term`` only outside the ignored phrases.
+
+        The ``intervals`` filter decides whether the publication matches and
+        carries the ``_name`` reported in ``matched_queries``. Its score is not
+        comparable to the regular one, so the usual match clause is kept, without
+        a name, to preserve the relevance scale.
+        """
+
+        def phrase(text):
+            return {"query": text, "max_gaps": 0, "ordered": True}
+
+        scoring_clause = cls.build_named_match_clause(field, term, match_phrase)
+        for field_query in scoring_clause.values():
+            field_query[field].pop("_name")
+
+        return {
+            "bool": {
+                "must": [scoring_clause],
+                "filter": [
+                    {
+                        "intervals": {
+                            field: {
+                                "_name": term,
+                                "match": {
+                                    **phrase(term),
+                                    "filter": {
+                                        "not_overlapping": {
+                                            "any_of": {
+                                                "intervals": [
+                                                    {"match": phrase(ignored)}
+                                                    for ignored in ignored_terms
+                                                ]
+                                            }
+                                        }
+                                    },
+                                },
+                            }
+                        }
+                    }
+                ],
             }
         }
 
@@ -233,25 +283,31 @@ class OpenSearchQueryBuilder:
         return parse_or()
 
     @classmethod
-    def _texto_node_to_clause(cls, node, field: str = "texto_plain") -> dict:
+    def _texto_node_to_clause(
+        cls, node, field: str = "texto_plain", ignored_terms: list | None = None
+    ) -> dict:
         """Convert a parsed boolean node into OpenSearch DSL clauses."""
         if not node:
             return {}
 
         node_type = node[0]
         if node_type == "TERM":
+            if ignored_terms:
+                return cls.build_occurrence_clause(
+                    field, node[1], node[2], ignored_terms
+                )
             return cls.build_named_match_clause(
                 field, node[1], match_phrase=node[2]
             )
 
         if node_type == "NOT":
-            clause = cls._texto_node_to_clause(node[1], field)
+            clause = cls._texto_node_to_clause(node[1], field, ignored_terms)
             return {"bool": {"must_not": [clause]}} if clause else {}
 
         if node_type == "AND":
             bool_clause = {"must": [], "must_not": []}
             for child in node[1:]:
-                child_clause = cls._texto_node_to_clause(child, field)
+                child_clause = cls._texto_node_to_clause(child, field, ignored_terms)
                 if not child_clause:
                     continue
                 child_bool = child_clause.get("bool", {})
@@ -267,7 +323,7 @@ class OpenSearchQueryBuilder:
         if node_type == "OR":
             should = []
             for child in node[1:]:
-                child_clause = cls._texto_node_to_clause(child, field)
+                child_clause = cls._texto_node_to_clause(child, field, ignored_terms)
                 if child_clause:
                     should.append(child_clause)
             return {"bool": {"should": should, "minimum_should_match": 1}}
@@ -275,10 +331,12 @@ class OpenSearchQueryBuilder:
         return {}
 
     @classmethod
-    def build_texto_clause(cls, expression: str) -> dict:
+    def build_texto_clause(
+        cls, expression: str, ignored_terms: list | None = None
+    ) -> dict:
         """Build a named OpenSearch clause for one configured text expression."""
         node = cls._parse_texto_expression(expression)
-        return cls._texto_node_to_clause(node)
+        return cls._texto_node_to_clause(node, ignored_terms=ignored_terms)
 
     def _generate_opensearch_query(self) -> dict:
         """Build an OpenSearch bool query body from ``self.payload``.
@@ -318,10 +376,16 @@ class OpenSearchQueryBuilder:
             if k in allowed_keys and self.payload[k]
         }
 
+        ignored_occurrences = None
+        if self.payload.get("terms_ignore_scope") == "OCCURRENCE":
+            ignored_occurrences = [
+                term for term in filtered_dict.pop("terms_ignore", []) if term.strip()
+            ]
+
         for key, values in filtered_dict.items():
             if key == "texto":
                 phrase_clauses = [
-                    self.build_texto_clause(term)
+                    self.build_texto_clause(term, ignored_occurrences)
                     for term in values
                     if term and term.strip()
                 ]

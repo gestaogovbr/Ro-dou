@@ -32,6 +32,7 @@ Neste segmento, você encontrará uma série de exemplos práticos de utilizaç�
 * [Exemplo 24](#exemplo-24) — omitir anexos e tabelas do corpo do texto
 * [Exemplo 25](#exemplo-25) — resumo executivo geral com IA generativa
 * [Exemplo 26](#exemplo-26) — envio para o Microsoft Teams (`notification`)
+* [Exemplo 27](#exemplo-27) — termos ignorados apenas na ocorrência (`terms_ignore_scope`)
 
 ### Exemplo 1
 
@@ -776,3 +777,31 @@ envio aparece como `notify_teams_N`, em que `N` é a posição da URL na lista.
     O parâmetro `sig` da URL autoriza qualquer pessoa a publicar no canal.
     Não compartilhe a URL nem a versione em repositórios públicos; em caso de
     vazamento, exclua o fluxo no Workflows e crie outro.
+
+### Exemplo 27
+Por padrão, `terms_ignore` exclui a publicação inteira. Com `terms_ignore_scope: OCCURRENCE`,
+apenas os trechos ignorados são desconsiderados. O recurso está disponível somente para o INLABS.
+
+No exemplo abaixo, a busca pela Universidade Federal do Rio Grande (FURG) não retorna publicações
+que citam somente a UFRGS ou a UFRN, mas mantém as que também citam a FURG, como uma portaria de
+redistribuição de servidor entre as instituições.
+
+```yaml
+dag:
+  id: terms_ignore_occurrence_example
+  description: DAG de exemplo com termos ignorados por ocorrência
+  dataset: inlabs
+  search:
+    sources:
+    - INLABS
+    terms:
+    - Universidade Federal do Rio Grande
+    terms_ignore:
+    - Universidade Federal do Rio Grande do Sul
+    - Universidade Federal do Rio Grande do Norte
+    terms_ignore_scope: OCCURRENCE
+  report:
+    emails:
+      - destination@economia.gov.br
+    subject: "Teste do Ro-dou - Termos ignorados por ocorrência"
+```

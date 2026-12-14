@@ -1,0 +1,17 @@
+dag:
+  id: terms_ignore_occurrence_example
+  description: DAG de exemplo com termos ignorados por ocorrência
+  dataset: inlabs
+  search:
+    sources:
+    - INLABS
+    terms:
+    - Universidade Federal do Rio Grande
+    terms_ignore:
+    - Universidade Federal do Rio Grande do Sul
+    - Universidade Federal do Rio Grande do Norte
+    terms_ignore_scope: OCCURRENCE
+  report:
+    emails:
+      - destination@economia.gov.br
+    subject: "Teste do Ro-dou - Termos ignorados por ocorrência"

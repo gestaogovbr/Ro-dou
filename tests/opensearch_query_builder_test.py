@@ -282,3 +282,100 @@ def test_all_final_text_terms_receive_name(query_builder):
         "revogado",
         "SEGES",
     ]
+
+
+def test_occurrence_scope_matches_only_outside_ignored_phrases(query_builder):
+    """Filter by position with intervals while scoring with the regular match."""
+    query_builder.payload = {
+        "texto": ["Universidade Federal do Rio Grande"],
+        "terms_ignore": [
+            "Universidade Federal do Rio Grande do Sul",
+            "Universidade Federal do Rio Grande do Norte",
+        ],
+        "terms_ignore_scope": "OCCURRENCE",
+        "pubdate": ["2024-04-01"],
+    }
+
+    query_body = query_builder.build()
+
+    def phrase(text):
+        return {"match": {"query": text, "max_gaps": 0, "ordered": True}}
+
+    assert "must_not" not in query_body["query"]["bool"]
+    assert _texto_clause(query_body) == {
+        "bool": {
+            "must": [
+                {
+                    "match_phrase": {
+                        "texto_plain": {"query": "Universidade Federal do Rio Grande"}
+                    }
+                }
+            ],
+            "filter": [
+                {
+                    "intervals": {
+                        "texto_plain": {
+                            "_name": "Universidade Federal do Rio Grande",
+                            "match": {
+                                "query": "Universidade Federal do Rio Grande",
+                                "max_gaps": 0,
+                                "ordered": True,
+                                "filter": {
+                                    "not_overlapping": {
+                                        "any_of": {
+                                            "intervals": [
+                                                phrase(
+                                                    "Universidade Federal do Rio Grande do Sul"
+                                                ),
+                                                phrase(
+                                                    "Universidade Federal do Rio Grande do Norte"
+                                                ),
+                                            ]
+                                        }
+                                    }
+                                },
+                            },
+                        }
+                    }
+                }
+            ],
+        }
+    }
+
+
+def test_occurrence_scope_applies_to_every_term_of_the_expression(query_builder):
+    """Apply the occurrence filter to positive and negated terms alike."""
+    query_builder.payload = {
+        "texto": ["câmara & portaria ! edital"],
+        "terms_ignore": ["câmara dos deputados"],
+        "terms_ignore_scope": "OCCURRENCE",
+        "pubdate": ["2024-04-01"],
+    }
+
+    clause = _texto_clause(query_builder.build())
+
+    def interval_names(node):
+        if isinstance(node, dict):
+            if "intervals" in node and "texto_plain" in node["intervals"]:
+                return [node["intervals"]["texto_plain"]["_name"]]
+            return [n for value in node.values() for n in interval_names(value)]
+        if isinstance(node, list):
+            return [n for value in node for n in interval_names(value)]
+        return []
+
+    assert sorted(interval_names(clause)) == ["câmara", "edital", "portaria"]
+    assert interval_names(clause["bool"]["must_not"]) == ["edital"]
+
+
+def test_publication_scope_keeps_excluding_the_whole_publication(query_builder):
+    """The explicit default scope generates the same query as no scope at all."""
+    payload = {
+        "texto": ["câmara"],
+        "terms_ignore": ["câmara dos deputados"],
+        "pubdate": ["2024-04-01"],
+    }
+    query_builder.payload = payload
+    without_scope = query_builder.build()
+    query_builder.payload = {**payload, "terms_ignore_scope": "PUBLICATION"}
+
+    assert query_builder.build() == without_scope

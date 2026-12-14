@@ -1946,3 +1946,116 @@ def test_ignore_inline_tables_marker_survives_trim_with_long_preamble(inlabs_hoo
     assert "[Tabela de 10 linhas omitida]" in abstract
     assert "Art. 2º Disposições finais." in abstract  # contexto após o marcador
     assert "Nome" not in abstract
+
+
+_FURG = "Universidade Federal do Rio Grande"
+_UFRGS = "Universidade Federal do Rio Grande do Sul"
+
+
+def _transform_ignoring_occurrences(inlabs_hook, rows, terms, **overrides):
+    """Run the transform step as the hook does for the OCCURRENCE scope."""
+    params = {
+        "ai_config": _MIN_AI_CONFIG,
+        "ai_search_config": _MIN_AI_SEARCH_CONFIG,
+        "response": pd.DataFrame(rows),
+        "text_terms": terms,
+        "ignore_signature_match": False,
+        "full_text": True,
+        "ignored_occurrences": [_UFRGS],
+    }
+    params.update(overrides)
+    return inlabs_hook.TextDictHandler().transform_search_results(**params)
+
+
+def test_ignored_occurrences_are_not_highlighted(inlabs_hook):
+    """Highlight only the valid occurrence and keep the original text."""
+    texto = f"Redistribui servidor da {_UFRGS} para a {_FURG} - FURG."
+
+    out = _transform_ignoring_occurrences(
+        inlabs_hook, [_sample_row(texto=texto, matched_terms=[_FURG])], [_FURG]
+    )
+
+    abstract = out[_FURG][0]["abstract"]
+    assert abstract == (
+        f"Redistribui servidor da {_UFRGS} para a <%%>{_FURG}</%%> - FURG."
+    )
+    assert abstract.replace("<%%>", "").replace("</%%>", "") == texto
+
+
+def test_ignored_occurrences_are_not_highlighted_when_normalization_changes_length(
+    inlabs_hook,
+):
+    """Cover the direct-match path, used when the text has non-ASCII dashes."""
+    out = _transform_ignoring_occurrences(
+        inlabs_hook,
+        [
+            _sample_row(
+                texto=f"Da {_UFRGS} – UFRGS para a {_FURG} – FURG.",
+                matched_terms=[_FURG],
+            )
+        ],
+        [_FURG],
+    )
+
+    assert out[_FURG][0]["abstract"] == (
+        f"Da {_UFRGS} – UFRGS para a <%%>{_FURG}</%%> – FURG."
+    )
+
+
+def test_ignored_occurrences_do_not_anchor_the_excerpt(inlabs_hook):
+    """Center the excerpt on the valid occurrence, not on the ignored one."""
+    out = _transform_ignoring_occurrences(
+        inlabs_hook,
+        [
+            _sample_row(
+                texto=f"{_UFRGS}. {'Texto intermediário. ' * 40}Reitor da {_FURG}.",
+                matched_terms=[_FURG],
+            )
+        ],
+        [_FURG],
+        full_text=False,
+        text_length=30,
+    )
+
+    abstract = out[_FURG][0]["abstract"]
+    assert f"Reitor da <%%>{_FURG}</%%>" in abstract
+    assert _UFRGS not in abstract
+
+
+def test_ignored_occurrences_are_not_highlighted_in_summary(inlabs_hook):
+    """Apply the same rule when the ementa replaces the publication text."""
+    out = _transform_ignoring_occurrences(
+        inlabs_hook,
+        [
+            _sample_row(
+                texto=f"Reitor da {_FURG}.",
+                ementa=f"Acordo entre {_UFRGS} e {_FURG}.",
+                matched_terms=[_FURG],
+            )
+        ],
+        [_FURG],
+        use_summary=True,
+    )
+
+    assert out[_FURG][0]["abstract"] == f"Acordo entre {_UFRGS} e <%%>{_FURG}</%%>."
+
+
+def test_ignored_occurrences_do_not_count_as_matched_terms_in_sql_mode(inlabs_hook):
+    """Without OpenSearch matched terms, skip terms found only in ignored text."""
+    out = _transform_ignoring_occurrences(
+        inlabs_hook,
+        [_sample_row(texto=f"Edital da {_UFRGS}.")],
+        [_FURG, "edital"],
+    )
+
+    assert list(out) == ["edital"]
+
+
+@pytest.mark.parametrize(
+    "scope, ignored",
+    [("OCCURRENCE", [_UFRGS]), ("PUBLICATION", []), (None, [])],
+)
+def test_ignored_occurrences_from_search_terms(inlabs_hook, scope, ignored):
+    search_terms = {"terms_ignore": [_UFRGS], "terms_ignore_scope": scope}
+
+    assert inlabs_hook._ignored_occurrences(search_terms) == ignored
