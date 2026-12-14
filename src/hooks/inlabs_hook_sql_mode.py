@@ -61,6 +61,7 @@ class INLABSSQLModeHook(INLABSHook):
                 ai_search_config=ai_search_config,
                 response=all_results,
                 text_terms=filtered_text_terms,
+                ignored_occurrences=self._ignored_occurrences(search_terms),
                 ignore_signature_match=ignore_signature_match,
                 full_text=full_text,
                 text_length=text_length,
@@ -105,6 +106,18 @@ class INLABSSQLModeHook(INLABSHook):
 
         term_operators = ["&", "!", "|", "(", ")"]
 
+        searched_text = "dou_inlabs.unaccent(texto)"
+        ignored_terms = INLABSHook._ignored_occurrences(payload)
+        if ignored_terms:
+            filtered_dict.pop("terms_ignore")
+            # Blank out the ignored passages only for the comparison. The "#"
+            # keeps the words around a removed passage from forming a new match.
+            ignored_pattern = "|".join(map(escape_sql_literal, ignored_terms))
+            searched_text = (
+                rf"regexp_replace({searched_text}, "
+                rf"dou_inlabs.unaccent('\y(?:{ignored_pattern})\y'), ' # ', 'gi')"
+            )
+
         conditions = []
         for key, values in filtered_dict.items():
             if key == "texto":
@@ -136,7 +149,7 @@ class INLABSSQLModeHook(INLABSHook):
                                     operator = "~*" if like_positive else "!~*"
                                     sub_term = escape_sql_literal(sub_term)
                                     sub_conditions.append(
-                                        rf"dou_inlabs.unaccent({key}) {operator} dou_inlabs.unaccent('\y{sub_term}\y')",
+                                        rf"{searched_text} {operator} dou_inlabs.unaccent('\y{sub_term}\y')",
                                     )
 
                             key_conditions.append("(" + "".join(sub_conditions) + ")")
@@ -144,7 +157,7 @@ class INLABSSQLModeHook(INLABSHook):
                         else:
                             term = escape_sql_literal(term)
                             key_conditions.append(
-                                rf"dou_inlabs.unaccent({key}) ~* dou_inlabs.unaccent('\y{term}\y')"
+                                rf"{searched_text} ~* dou_inlabs.unaccent('\y{term}\y')"
                             )
 
                     conditions.append("(" + " OR ".join(key_conditions) + ")")

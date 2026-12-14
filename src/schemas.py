@@ -19,7 +19,7 @@ import os
 import sys
 import textwrap
 
-from typing import Optional, Union, Set
+from typing import Literal, Optional, Union, Set
 
 from pydantic import (
     AnyHttpUrl,
@@ -203,6 +203,14 @@ class SearchConfig(BaseModel):
         default=None,
         description="Lista de termos que deverão ser ignorados na pesquisa. ",
     )
+    terms_ignore_scope: Literal["PUBLICATION", "OCCURRENCE"] = Field(
+        default="PUBLICATION",
+        description="Escopo de aplicação do terms_ignore. PUBLICATION: exclui a "
+        "publicação inteira quando ela contém um termo ignorado. OCCURRENCE: "
+        "desconsidera apenas os trechos ignorados e mantém a publicação se ainda "
+        "houver correspondência com terms. Default: PUBLICATION. "
+        "(OCCURRENCE disponível apenas no INLABS)",
+    )
     field: Optional[str] = Field(
         default="TUDO",
         description="Campos dos quais os termos devem ser pesquisados. "
@@ -304,6 +312,17 @@ class SearchConfig(BaseModel):
                 "Pelo menos um critério de busca deve ser fornecido: "
                 "terms, department ou pubtype"
             )
+
+        if self.terms_ignore_scope == "OCCURRENCE":
+            if "INLABS" not in self.sources or {"DOU", "DOESP"} & set(self.sources):
+                raise ValueError(
+                    "terms_ignore_scope: OCCURRENCE está disponível apenas para a "
+                    "fonte INLABS."
+                )
+            if not self.terms:
+                raise ValueError(
+                    "terms_ignore_scope: OCCURRENCE exige o parâmetro 'terms'."
+                )
         return self
 
 

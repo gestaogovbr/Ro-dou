@@ -9,6 +9,7 @@ exceptions, ensuring the DAG loading mechanism works correctly.
 import os
 import sys
 import pytest
+from datetime import datetime
 from unittest.mock import patch, Mock
 
 # Add the src directory to the Python path
@@ -128,6 +129,32 @@ class TestDAGLoading:
             assert len(dag.tasks) > 0, "A DAG deve ter pelo menos uma tarefa"
         else:
             pytest.skip("Nenhum arquivo YAML de teste adequado encontrado")
+
+    def test_terms_ignore_scope_reaches_the_inlabs_hook(self):
+        """The YAML value must survive every layer between the DAG and the hook."""
+        yaml_file = os.path.join(
+            self.dag_generator.YAMLS_DIR,
+            "examples_and_tests",
+            "ignore_terms_occurrence_example.yaml",
+        )
+        specs = self.dag_generator.parser(yaml_file).parse()
+        dag = self.dag_generator.create_dag(specs, yaml_file)
+        op_kwargs = dag.get_task("exec_searchs.exec_search_1").op_kwargs
+
+        with patch("searchers.INLABSHook") as mock_hook, patch(
+            "dou_dag_generator.get_reference_date", return_value=datetime(2026, 9, 23)
+        ):
+            mock_hook.return_value.search_text.return_value = {}
+            self.dag_generator.perform_searches(**op_kwargs)
+
+        search_terms = mock_hook.return_value.search_text.call_args.kwargs[
+            "search_terms"
+        ]
+        assert search_terms["terms_ignore_scope"] == "OCCURRENCE"
+        assert search_terms["terms_ignore"] == [
+            "Universidade Federal do Rio Grande do Sul",
+            "Universidade Federal do Rio Grande do Norte",
+        ]
 
     def test_dag_generator_initialization(self):
         """Test that the DAG generator initializes correctly."""

@@ -146,3 +146,63 @@ def test_validate_ai_config_requires_ai_config_when_use_ai_summary_true():
     exc_info = pytest.raises(ValidationError, RoDouConfig, **data)
     assert "O campo 'ai_config' deve ser fornecido quando 'use_ai_summary' é True." \
         in str(exc_info.value)
+
+
+def _terms_ignore_scope_data(**search):
+    return {
+        "dag": {
+            "id": "terms_ignore_scope",
+            "description": "DAG de teste para validação de terms_ignore_scope",
+            "search": {
+                "sources": ["INLABS"],
+                "terms": ["câmara"],
+                "terms_ignore": ["câmara dos deputados"],
+                **search,
+            },
+            "report": {"emails": ["destination@economia.gov.br"], "subject": "Teste"},
+        }
+    }
+
+
+def test_terms_ignore_scope_defaults_to_publication():
+    config = RoDouConfig(**_terms_ignore_scope_data())
+
+    assert config.dag.search[0].terms_ignore_scope == "PUBLICATION"
+
+
+@pytest.mark.parametrize("sources", [["INLABS"], ["INLABS", "QD"]])
+def test_terms_ignore_scope_accepts_occurrence_for_inlabs(sources):
+    config = RoDouConfig(
+        **_terms_ignore_scope_data(sources=sources, terms_ignore_scope="OCCURRENCE")
+    )
+
+    assert config.dag.search[0].terms_ignore_scope == "OCCURRENCE"
+
+
+@pytest.mark.parametrize(
+    "search, message",
+    [
+        ({"terms_ignore_scope": "TRECHO"}, "terms_ignore_scope"),
+        (
+            {"terms_ignore_scope": "OCCURRENCE", "sources": ["DOU"]},
+            "disponível apenas para a fonte INLABS",
+        ),
+        (
+            {"terms_ignore_scope": "OCCURRENCE", "sources": ["DOESP"]},
+            "disponível apenas para a fonte INLABS",
+        ),
+        (
+            {
+                "terms_ignore_scope": "OCCURRENCE",
+                "terms": None,
+                "department": ["Ministério da Educação"],
+            },
+            "exige o parâmetro 'terms'",
+        ),
+    ],
+)
+def test_terms_ignore_scope_rejects_invalid_use(search, message):
+    with pytest.raises(ValidationError) as exc_info:
+        RoDouConfig(**_terms_ignore_scope_data(**search))
+
+    assert message in str(exc_info.value)

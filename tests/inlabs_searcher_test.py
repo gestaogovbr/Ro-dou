@@ -145,3 +145,21 @@ def test_split_sql_terms(inlabs_searcher, sql_terms, sql_splitted_terms):
     assert sorted(inlabs_searcher._split_sql_terms(sql_terms)) == sorted(
         sql_splitted_terms
     )
+
+
+@pytest.mark.parametrize("scope", ["OCCURRENCE", "PUBLICATION"])
+def test_apply_filters_forwards_terms_ignore_scope(inlabs_searcher, scope):
+    search_terms = inlabs_searcher._apply_filters(
+        {"texto": ["a"]},
+        ["SECAO_1"],
+        None,
+        None,
+        ["a b"],
+        None,
+        datetime.now(),
+        "DIA",
+        terms_ignore_scope=scope,
+    )
+
+    assert search_terms["terms_ignore"] == ["a b"]
+    assert search_terms["terms_ignore_scope"] == scope

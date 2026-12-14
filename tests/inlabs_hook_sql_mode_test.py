@@ -12,3 +12,58 @@ def test_generate_sql_escapes_apostrophe_in_search_term():
     )
 
     assert r"dou_inlabs.unaccent('\ySant''Anna\y')" in queries["select"]
+
+
+def test_generate_sql_occurrence_scope_searches_outside_ignored_terms():
+    """Ignored terms are blanked out of the searched text, not filtered out."""
+    select = INLABSSQLModeHook._generate_sql(
+        {
+            "texto": ["câmara", "senado & sessão"],
+            "terms_ignore": ["câmara dos deputados", "Sant'Anna"],
+            "terms_ignore_scope": "OCCURRENCE",
+            "pubdate": ["2026-09-23"],
+        }
+    )["select"]
+
+    searched_text = (
+        r"regexp_replace(dou_inlabs.unaccent(texto), "
+        r"dou_inlabs.unaccent('\y(?:câmara dos deputados|Sant''Anna)\y'), ' # ', 'gi')"
+    )
+    assert "!~*" not in select
+    for term in ("câmara", "senado", "sessão"):
+        assert rf"{searched_text} ~* dou_inlabs.unaccent('\y{term}\y')" in select
+
+
+def test_generate_sql_publication_scope_keeps_excluding_the_whole_publication():
+    """The explicit default scope generates the same SQL as no scope at all."""
+    payload = {
+        "texto": ["câmara"],
+        "terms_ignore": ["câmara dos deputados"],
+        "pubdate": ["2026-09-23"],
+    }
+    without_scope = INLABSSQLModeHook._generate_sql(payload)["select"]
+
+    assert (
+        r"dou_inlabs.unaccent(texto) !~* dou_inlabs.unaccent('\ycâmara dos deputados\y')"
+        in without_scope
+    )
+    assert (
+        INLABSSQLModeHook._generate_sql(
+            {**payload, "terms_ignore_scope": "PUBLICATION"}
+        )["select"]
+        == without_scope
+    )
+
+
+def test_generate_sql_occurrence_scope_skips_blank_ignored_terms():
+    """A blank item would turn the pattern into one that matches anything."""
+    payload = {
+        "texto": ["câmara"],
+        "terms_ignore": ["câmara dos deputados", "", " "],
+        "terms_ignore_scope": "OCCURRENCE",
+        "pubdate": ["2026-09-23"],
+    }
+
+    select = INLABSSQLModeHook._generate_sql(payload)["select"]
+
+    assert r"'\y(?:câmara dos deputados)\y'" in select

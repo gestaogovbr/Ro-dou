@@ -69,6 +69,19 @@ class INLABSHook(BaseHook):
 
         return text_terms
 
+    @staticmethod
+    def _ignored_occurrences(search_terms: dict) -> list:
+        """Return the ignored terms when they apply per occurrence.
+
+        With the PUBLICATION scope the backend already dropped the publications
+        containing them, so there is nothing left to disregard.
+        """
+        if search_terms.get("terms_ignore_scope") != "OCCURRENCE":
+            return []
+        return [
+            term for term in search_terms.get("terms_ignore") or [] if term.strip()
+        ]
+
     def search_text(
         self,
         ai_config: dict,
@@ -210,6 +223,7 @@ class INLABSHook(BaseHook):
                 ai_search_config=ai_search_config,
                 response=all_results,
                 text_terms=filtered_text_terms,
+                ignored_occurrences=self._ignored_occurrences(search_terms),
                 ignore_signature_match=ignore_signature_match,
                 full_text=full_text,
                 text_length=text_length,
@@ -302,6 +316,7 @@ class INLABSHook(BaseHook):
             ignore_inline_tables: bool = False,
             min_table_rows: int = 1,
             show_relevancy: bool = False,
+            ignored_occurrences: list | None = None,
         ) -> dict:
             """Transforms and sorts the search results based on the presence
             of matched terms reported by OpenSearch and signature matching.
@@ -319,6 +334,8 @@ class INLABSHook(BaseHook):
                 use_summary (bool): If exists, use summary instead of
                     excerpt or full text.
                     Defaults to False
+                ignored_occurrences (list): Phrases whose occurrences must not
+                    be matched or highlighted. The text itself is not changed.
 
             Returns:
                 dict: A dictionary of sorted and processed search results.
@@ -385,6 +402,7 @@ class INLABSHook(BaseHook):
                     lambda row: self._find_matches(
                         row["texto"] + " " + row["identifica"],
                         keys=text_terms,
+                        ignored=ignored_occurrences,
                     ),
                     axis=1,
                 )
@@ -406,6 +424,7 @@ class INLABSHook(BaseHook):
                             if row["_has_opensearch_highlight"]
                             else []
                         ),
+                        ignored=ignored_occurrences,
                     ),
                     axis=1,
                 )
@@ -413,6 +432,7 @@ class INLABSHook(BaseHook):
                     lambda row: self._highlight_terms(
                         [t for t in row["matches"].split(", ") if t],
                         row["identifica"],
+                        ignored=ignored_occurrences,
                     ),
                     axis=1,
                 )
@@ -433,6 +453,7 @@ class INLABSHook(BaseHook):
                 return self._highlight_terms(
                     [t for t in row["matches"].split(", ") if t],
                     row["texto"],
+                    ignored=ignored_occurrences,
                 )
 
             if "has_ementa" not in df.columns:
@@ -563,9 +584,28 @@ class INLABSHook(BaseHook):
                 return text
             return ""
 
-        def _find_matches(self, text: str, keys: list) -> str:
-            """Find configured keys in text using normalized exact matching."""
+        @staticmethod
+        def _any_phrase_pattern(phrases: list) -> str:
+            """Regex alternation of phrases, longest first so it wins ties."""
+            return "|".join(
+                re.escape(phrase) for phrase in sorted(phrases, key=len, reverse=True)
+            )
+
+        def _find_matches(
+            self, text: str, keys: list, ignored: list | None = None
+        ) -> str:
+            """Find configured keys in text using normalized exact matching.
+
+            Passages equal to an ``ignored`` phrase are disregarded.
+            """
             normalized_text = self._normalize(text)
+            if ignored:
+                pattern = self._any_phrase_pattern(
+                    [self._normalize(phrase) for phrase in ignored]
+                )
+                normalized_text = re.sub(
+                    rf"\b(?:{pattern})\b", " # ", normalized_text
+                )
             matches = [
                 key
                 for key in keys
@@ -650,7 +690,11 @@ class INLABSHook(BaseHook):
             ]
 
         def _highlight_search_text(
-            self, terms: list, text: str, opensearch_highlights=None
+            self,
+            terms: list,
+            text: str,
+            opensearch_highlights=None,
+            ignored: list | None = None,
         ) -> str:
             """Highlight matched terms, falling back to OpenSearch snippets.
 
@@ -659,7 +703,7 @@ class INLABSHook(BaseHook):
             highlight is used only when local highlighting cannot mark the
             configured term, which covers morphological variants.
             """
-            highlighted_text = self._highlight_terms(terms, text)
+            highlighted_text = self._highlight_terms(terms, text, ignored)
             if "<%%>" in highlighted_text:
                 return highlighted_text
             highlights = self._drop_omitted_table_highlights(
@@ -667,7 +711,9 @@ class INLABSHook(BaseHook):
             )
             return self._opensearch_highlight_excerpt(text, highlights)
 
-        def _highlight_terms(self, terms: list, text: str) -> str:
+        def _highlight_terms(
+            self, terms: list, text: str, ignored: list | None = None
+        ) -> str:
             """Wrap `terms` values in `text` with `<%%>` and `</%%>`.
 
             Matching is done against a normalized (accent-stripped) version of
@@ -682,6 +728,8 @@ class INLABSHook(BaseHook):
                 terms (list): List of terms to be wrapped on text.
                 text (str): String content to be updated with wrapped
                     `terms`.
+                ignored (list): Phrases whose occurrences are left unwrapped,
+                    even when they contain one of the `terms`.
 
             Returns:
                 str: `text` with values on `terms` wrapped with `<%%>`
@@ -698,11 +746,29 @@ class INLABSHook(BaseHook):
             if len(normalized_text) != len(text):
                 # direct case-insensitive match on original text
                 direct_pattern = rf"\b({'|'.join(re.escape(t) for t in terms if t)})\b"
-                return re.sub(direct_pattern, r"<%%>\1</%%>", text, flags=re.IGNORECASE)
+                if ignored:
+                    # Consume the ignored phrases first; they leave group 1 empty.
+                    direct_pattern = (
+                        rf"\b(?:{self._any_phrase_pattern(ignored)})\b|{direct_pattern}"
+                    )
+                return re.sub(
+                    direct_pattern,
+                    lambda m: f"<%%>{m[1]}</%%>" if m[1] else m[0],
+                    text,
+                    flags=re.IGNORECASE,
+                )
+
+            if ignored:
+                ignored_pattern = self._any_phrase_pattern(
+                    [self._normalize(phrase) for phrase in ignored]
+                )
+                pattern = rf"\b(?:{ignored_pattern})\b|{pattern}"
 
             result = []
             last_end = 0
             for m in re.finditer(pattern, normalized_text, flags=re.IGNORECASE):
+                if not m[1]:
+                    continue
                 result.append(text[last_end : m.start()])
                 result.append(f"<%%>{text[m.start() : m.end()]}</%%>")
                 last_end = m.end()
