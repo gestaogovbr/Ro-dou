@@ -28,6 +28,10 @@ from bs4 import BeautifulSoup
 # arttype values that identify annexes/attachments in the INLABS index.
 _ATTACHMENT_ARTTYPE = frozenset({"ANEXO", "QUADRO", "TABELA"})
 
+_MAX_BATCH_TERMS = 500
+# Below the OpenSearch limit of 1024, leaving room for the other filters.
+_MAX_BATCH_CLAUSES = 900
+
 
 class INLABSHook(BaseHook):
     """A custom Apache Airflow Hook designed for executing searches via
@@ -146,29 +150,7 @@ class INLABSHook(BaseHook):
         logging.info("Search term in INLABS HOOK.")
         logging.info(f"Search terms -> {search_terms}")
 
-        _BATCH_SIZE = 500
-        texto_terms = search_terms.get("texto", [])
-
-        logging.info(f"Text terms -> {texto_terms}")
-        if len(texto_terms) > _BATCH_SIZE:
-            batches = [
-                texto_terms[i : i + _BATCH_SIZE]
-                for i in range(0, len(texto_terms), _BATCH_SIZE)
-            ]
-            seen_ids: set = set()
-            hits = []
-            for batch in batches:
-                batch_terms = {**search_terms, "texto": batch}
-                query = self._generate_opensearch_query(batch_terms)
-                response = client.search(body=query, index=INDEX_NAME)
-                for hit in response["hits"]["hits"]:
-                    if hit["_id"] not in seen_ids:
-                        seen_ids.add(hit["_id"])
-                        hits.append(hit)
-        else:
-            query = self._generate_opensearch_query(search_terms)
-            response = client.search(body=query, index=INDEX_NAME)
-            hits = response["hits"]["hits"]
+        hits = self._search_hits(client, search_terms)
 
         logging.info("Total hits after batching: %s", len(hits))
 
@@ -178,28 +160,11 @@ class INLABSHook(BaseHook):
         extra_search_terms = self._adapt_search_terms_to_extra(
             copy.deepcopy(search_terms)
         )
-        extra_texto_terms = extra_search_terms.get("texto", [])
-
-        if len(extra_texto_terms) > _BATCH_SIZE:
-            batches = [
-                extra_texto_terms[i : i + _BATCH_SIZE]
-                for i in range(0, len(extra_texto_terms), _BATCH_SIZE)
-            ]
-            for batch in batches:
-                batch_terms = {**extra_search_terms, "texto": batch}
-                query = self._generate_opensearch_query(batch_terms)
-                response = client.search(body=query, index=INDEX_NAME)
-                for hit in response["hits"]["hits"]:
-                    if hit["_id"] not in seen_ids:
-                        seen_ids.add(hit["_id"])
-                        hits.append(hit)
-        else:
-            query = self._generate_opensearch_query(extra_search_terms)
-            response = client.search(body=query, index=INDEX_NAME)
-            for hit in response["hits"]["hits"]:
-                if hit["_id"] not in seen_ids:
-                    seen_ids.add(hit["_id"])
-                    hits.append(hit)
+        hits.extend(
+            hit
+            for hit in self._search_hits(client, extra_search_terms)
+            if hit["_id"] not in seen_ids
+        )
 
         logging.info("Total hits after extra edition search: %s", len(hits))
 
@@ -236,6 +201,59 @@ class INLABSHook(BaseHook):
             if not all_results.empty
             else {}
         )
+
+    @classmethod
+    def _batch_terms(cls, search_terms: dict) -> list:
+        """Split the terms into batches that fit in a single OpenSearch query.
+
+        OpenSearch counts every word of an ``intervals`` query as a clause, and
+        the ignored phrases are repeated for each term, so the OCCURRENCE scope
+        reaches the limit of 1024 clauses with far fewer terms.
+        """
+        ignored_words = len(
+            re.findall(r"\w+", " ".join(cls._ignored_occurrences(search_terms)))
+        )
+        batches = [[]]
+        clauses = 0
+        for term in search_terms.get("texto", []):
+            term_clauses = 0
+            if ignored_words:
+                tokens = OpenSearchQueryBuilder._tokenize_texto_expression(term)
+                term_clauses = sum(
+                    1 + len(re.findall(r"\w+", token[1])) + ignored_words
+                    for token in tokens
+                    if token[0] == "TERM"
+                )
+            if batches[-1] and (
+                len(batches[-1]) >= _MAX_BATCH_TERMS
+                or clauses + term_clauses > _MAX_BATCH_CLAUSES
+            ):
+                batches.append([])
+                clauses = 0
+            batches[-1].append(term)
+            clauses += term_clauses
+
+        return batches
+
+    def _search_hits(self, client: OpenSearch, search_terms: dict) -> list:
+        """Search all batches, returning each publication once.
+
+        With the OCCURRENCE scope, the terms matched by the same publication in
+        different batches are merged, since its batches are much smaller.
+        """
+        merge_terms = bool(self._ignored_occurrences(search_terms))
+        hits = {}
+        for batch in self._batch_terms(search_terms):
+            query = self._generate_opensearch_query({**search_terms, "texto": batch})
+            response = client.search(body=query, index=INDEX_NAME)
+            for hit in response["hits"]["hits"]:
+                known_hit = hits.setdefault(hit["_id"], hit)
+                if merge_terms and known_hit is not hit:
+                    known_hit["matched_queries"] = known_hit.get(
+                        "matched_queries", []
+                    ) + hit.get("matched_queries", [])
+
+        return list(hits.values())
 
     @staticmethod
     def _generate_opensearch_query(payload: dict) -> dict:
@@ -586,10 +604,15 @@ class INLABSHook(BaseHook):
 
         @staticmethod
         def _any_phrase_pattern(phrases: list) -> str:
-            """Regex alternation of phrases, longest first so it wins ties."""
-            return "|".join(
+            """Regex for any of the whole phrases, longest first so it wins ties.
+
+            Lookarounds are used instead of ``\\b`` because a phrase may start or
+            end with punctuation, as in "... (FURG)".
+            """
+            alternatives = "|".join(
                 re.escape(phrase) for phrase in sorted(phrases, key=len, reverse=True)
             )
+            return rf"(?<!\w)(?:{alternatives})(?!\w)"
 
         def _find_matches(
             self, text: str, keys: list, ignored: list | None = None
@@ -603,9 +626,7 @@ class INLABSHook(BaseHook):
                 pattern = self._any_phrase_pattern(
                     [self._normalize(phrase) for phrase in ignored]
                 )
-                normalized_text = re.sub(
-                    rf"\b(?:{pattern})\b", " # ", normalized_text
-                )
+                normalized_text = re.sub(pattern, " # ", normalized_text)
             matches = [
                 key
                 for key in keys
@@ -749,7 +770,7 @@ class INLABSHook(BaseHook):
                 if ignored:
                     # Consume the ignored phrases first; they leave group 1 empty.
                     direct_pattern = (
-                        rf"\b(?:{self._any_phrase_pattern(ignored)})\b|{direct_pattern}"
+                        rf"{self._any_phrase_pattern(ignored)}|{direct_pattern}"
                     )
                 return re.sub(
                     direct_pattern,
@@ -762,7 +783,7 @@ class INLABSHook(BaseHook):
                 ignored_pattern = self._any_phrase_pattern(
                     [self._normalize(phrase) for phrase in ignored]
                 )
-                pattern = rf"\b(?:{ignored_pattern})\b|{pattern}"
+                pattern = rf"{ignored_pattern}|{pattern}"
 
             result = []
             last_end = 0

@@ -25,13 +25,16 @@ def test_generate_sql_occurrence_scope_searches_outside_ignored_terms():
         }
     )["select"]
 
-    searched_text = (
-        r"regexp_replace(dou_inlabs.unaccent(texto), "
-        r"dou_inlabs.unaccent('\y(?:câmara dos deputados|Sant''Anna)\y'), ' # ', 'gi')"
-    )
+    # The text is cleaned once per publication, not once per term.
+    assert select.count("regexp_replace(") == 1
+    assert (
+        r"regexp_replace(dou_inlabs.unaccent(texto), dou_inlabs.unaccent("
+        r"'(?<!\w)(?:câmara dos deputados|Sant''Anna)(?!\w)'), ' # ', 'gi')"
+        " AS searched_text"
+    ) in select
     assert "!~*" not in select
     for term in ("câmara", "senado", "sessão"):
-        assert rf"{searched_text} ~* dou_inlabs.unaccent('\y{term}\y')" in select
+        assert rf"searched_text ~* dou_inlabs.unaccent('\y{term}\y')" in select
 
 
 def test_generate_sql_publication_scope_keeps_excluding_the_whole_publication():
@@ -66,4 +69,18 @@ def test_generate_sql_occurrence_scope_skips_blank_ignored_terms():
 
     select = INLABSSQLModeHook._generate_sql(payload)["select"]
 
-    assert r"'\y(?:câmara dos deputados)\y'" in select
+    assert r"'(?<!\w)(?:câmara dos deputados)(?!\w)'" in select
+
+
+def test_generate_sql_occurrence_scope_treats_ignored_terms_as_plain_text():
+    """Punctuation must neither act as a regex nor break the query."""
+    select = INLABSSQLModeHook._generate_sql(
+        {
+            "texto": ["FURG"],
+            "terms_ignore": ["Rio Grande (FURG)", "Petrobras S.A."],
+            "terms_ignore_scope": "OCCURRENCE",
+            "pubdate": ["2026-09-23"],
+        }
+    )["select"]
+
+    assert r"(?:Rio Grande \(FURG\)|Petrobras S\.A\.)" in select

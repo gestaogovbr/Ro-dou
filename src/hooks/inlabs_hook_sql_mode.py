@@ -99,24 +99,31 @@ class INLABSSQLModeHook(INLABSHook):
         pub_date_from = pub_date[0]
         pub_date_to = pub_date[1] if len(pub_date) > 1 else pub_date_from
 
-        query = (
-            "SELECT * FROM dou_inlabs.article_raw "
-            f"WHERE (pubdate BETWEEN '{pub_date_from}' AND '{pub_date_to}')"
-        )
-
-        term_operators = ["&", "!", "|", "(", ")"]
-
+        source = "dou_inlabs.article_raw"
         searched_text = "dou_inlabs.unaccent(texto)"
         ignored_terms = INLABSHook._ignored_occurrences(payload)
         if ignored_terms:
             filtered_dict.pop("terms_ignore")
             # Blank out the ignored passages only for the comparison. The "#"
-            # keeps the words around a removed passage from forming a new match.
-            ignored_pattern = "|".join(map(escape_sql_literal, ignored_terms))
-            searched_text = (
-                rf"regexp_replace({searched_text}, "
-                rf"dou_inlabs.unaccent('\y(?:{ignored_pattern})\y'), ' # ', 'gi')"
+            # keeps the words around a removed passage from forming a new match,
+            # and OFFSET 0 makes PostgreSQL clean each text once, not per term.
+            ignored_pattern = "|".join(
+                re.sub(r"([\\.^$*+?{}\[\]|()])", r"\\\1", escape_sql_literal(term))
+                for term in ignored_terms
             )
+            source += (
+                rf" CROSS JOIN LATERAL (SELECT regexp_replace({searched_text}, "
+                rf"dou_inlabs.unaccent('(?<!\w)(?:{ignored_pattern})(?!\w)'), "
+                "' # ', 'gi') AS searched_text OFFSET 0) AS cleaned"
+            )
+            searched_text = "searched_text"
+
+        query = (
+            f"SELECT article_raw.* FROM {source} "
+            f"WHERE (pubdate BETWEEN '{pub_date_from}' AND '{pub_date_to}')"
+        )
+
+        term_operators = ["&", "!", "|", "(", ")"]
 
         conditions = []
         for key, values in filtered_dict.items():

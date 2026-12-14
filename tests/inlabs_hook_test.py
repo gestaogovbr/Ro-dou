@@ -2059,3 +2059,99 @@ def test_ignored_occurrences_from_search_terms(inlabs_hook, scope, ignored):
     search_terms = {"terms_ignore": [_UFRGS], "terms_ignore_scope": scope}
 
     assert inlabs_hook._ignored_occurrences(search_terms) == ignored
+
+
+def test_ignored_occurrences_accept_phrases_ending_in_punctuation(inlabs_hook):
+    """A phrase such as "... (FURG)" does not end in a word character."""
+    out = _transform_ignoring_occurrences(
+        inlabs_hook,
+        [_sample_row(texto="Da Universidade (FURG) para a FURG.", matched_terms=["FURG"])],
+        ["FURG"],
+        ignored_occurrences=["Universidade (FURG)"],
+    )
+
+    assert out["FURG"][0]["abstract"] == (
+        "Da Universidade (FURG) para a <%%>FURG</%%>."
+    )
+
+
+def test_ignored_occurrences_ending_in_punctuation_do_not_count_as_matches(
+    inlabs_hook,
+):
+    out = _transform_ignoring_occurrences(
+        inlabs_hook,
+        [_sample_row(texto="Edital da Universidade (FURG) publicado.")],
+        ["FURG", "edital"],
+        ignored_occurrences=["Universidade (FURG)"],
+    )
+
+    assert list(out) == ["edital"]
+
+
+def test_batch_terms_without_ignored_occurrences_keeps_batches_of_500(inlabs_hook):
+    terms = [f"termo {i}" for i in range(1100)]
+
+    batches = inlabs_hook._batch_terms(
+        {
+            "texto": terms,
+            "terms_ignore": ["termo ignorado"],
+            "terms_ignore_scope": "PUBLICATION",
+        }
+    )
+
+    assert [len(batch) for batch in batches] == [500, 500, 100]
+    assert sum(batches, []) == terms
+
+
+def test_batch_terms_with_ignored_occurrences_respects_the_clause_limit(inlabs_hook):
+    """OpenSearch rejects queries with more than 1024 clauses.
+
+    Each term costs its words, plus the words of all ignored phrases, plus one.
+    """
+    terms = [f"termo & numero {i}" for i in range(200)]
+    ignored = ["termo ignorado um", "termo ignorado dois"]
+
+    batches = inlabs_hook._batch_terms(
+        {"texto": terms, "terms_ignore": ignored, "terms_ignore_scope": "OCCURRENCE"}
+    )
+
+    assert sum(batches, []) == terms
+    clauses_per_term = (1 + 1 + 6) + (2 + 1 + 6)
+    assert all(len(batch) * clauses_per_term < 1024 for batch in batches)
+    assert len(batches) < 10
+
+
+@pytest.mark.parametrize(
+    "scope, matched_terms", [("OCCURRENCE", ["a", "b"]), ("PUBLICATION", ["a"])]
+)
+def test_search_hits_merges_matched_terms_only_in_occurrence_scope(
+    inlabs_hook, scope, matched_terms
+):
+    """The smaller batches of OCCURRENCE must not hide terms of a publication.
+
+    The other searches keep reporting the terms of the first batch only.
+    """
+    search_terms = {
+        "texto": ["a", "b"],
+        "terms_ignore": ["a c"],
+        "terms_ignore_scope": scope,
+    }
+    client = MagicMock()
+    client.search.side_effect = [
+        {"hits": {"hits": [{"_id": "1", "matched_queries": ["a"]}]}},
+        {
+            "hits": {
+                "hits": [
+                    {"_id": "1", "matched_queries": ["b"]},
+                    {"_id": "2", "matched_queries": ["b"]},
+                ]
+            }
+        },
+    ]
+    with patch.object(type(inlabs_hook), "_batch_terms", return_value=[["a"], ["b"]]):
+        hits = inlabs_hook._search_hits(client, search_terms)
+
+    assert [(hit["_id"], hit["matched_queries"]) for hit in hits] == [
+        ("1", matched_terms),
+        ("2", ["b"]),
+    ]
