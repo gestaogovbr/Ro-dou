@@ -73,7 +73,10 @@ def calculate_from_datetime(publish_to_date: datetime, search_date: SearchDate):
 
     elif search_date == SearchDate.MES:
         end_prev_month = publish_to_date.replace(day=1) - timedelta(days=1)
-        publish_from_date = end_prev_month.replace(day=publish_to_date.day)
+        # O mês anterior pode não ter o dia de referência (ex.: 31/03).
+        publish_from_date = end_prev_month.replace(
+            day=min(publish_to_date.day, end_prev_month.day)
+        )
         return publish_from_date - timedelta(days=1)
 
     elif search_date == SearchDate.ANO:
