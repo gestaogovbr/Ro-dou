@@ -3,6 +3,8 @@ import requests
 from notification.isender import ISender, remove_html_tags
 from schemas import ReportConfig
 
+MAX_EMBEDS_PER_MESSAGE = 10
+
 
 class DiscordSender(ISender):
     highlight_tags = ("__", "__")
@@ -57,18 +59,17 @@ class DiscordSender(ISender):
         self.send_data({"content": content})
 
     def send_embeds(self, items):
-        self.send_data(
+        embeds = [
             {
-                "embeds": [
-                    {
-                        "title": item["title"],
-                        "description": item["abstract"],
-                        "url": item["href"],
-                    }
-                    for item in items
-                ]
+                "title": item["title"],
+                "description": item["abstract"],
+                "url": item["href"],
             }
-        )
+            for item in items
+        ]
+        # O Discord aceita no máximo 10 embeds por mensagem.
+        for i in range(0, len(embeds), MAX_EMBEDS_PER_MESSAGE):
+            self.send_data({"embeds": embeds[i : i + MAX_EMBEDS_PER_MESSAGE]})
 
     def send_data(self, data):
         data["username"] = "Ro-DOU Bot"

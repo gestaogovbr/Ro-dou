@@ -89,6 +89,28 @@ def test_send_embeds_to_discord(session_mocker: MockerFixture, mocked_specs):
     )
 
 
+def test_send_embeds_to_discord_in_batches_of_ten(
+    session_mocker: MockerFixture, mocked_specs
+):
+    session_mocker.patch("dags.ro_dou_src.notification.discord_sender.requests.post")
+    sender = DiscordSender(mocked_specs)
+    items = [
+        {
+            "title": f"title {i}",
+            "abstract": f"abstract {i}",
+            "href": f"http://link-{i}.com",
+        }
+        for i in range(23)
+    ]
+    sender.send_embeds(items)
+
+    sent = [call.kwargs["json"]["embeds"] for call in requests.post.call_args_list]
+    assert [len(embeds) for embeds in sent] == [10, 10, 3]
+    assert [embed["title"] for embeds in sent for embed in embeds] == [
+        f"title {i}" for i in range(23)
+    ]
+
+
 def _send_report(specs):
     search_report = [
         {
