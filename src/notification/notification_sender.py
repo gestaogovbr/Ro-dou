@@ -14,6 +14,7 @@ class NotificationSender(ISender):
         self.footer_text = report_config.footer_text
         self.no_results_found_text = report_config.no_results_found_text
         self.apobj = apprise.Apprise()
+        self.apobj.add(self.notification)
         self.message = ""
         self.payload = []
         self.delimiter = "━━━━━━━━━━━━━━━━━"
@@ -133,11 +134,13 @@ class NotificationSender(ISender):
             for item in items
         )
 
+        footer = ""
         if self.footer_text:
-            footer_text = remove_html_tags(self.footer_text)
-            self.message += footer_text + "\n"
+            footer = remove_html_tags(self.footer_text) + "\n"
 
-        self.payload.append(self.message)
+        # self.message acumula o relatório inteiro: o payload guarda só a versão
+        # mais recente, para não reenviar os grupos anteriores.
+        self.payload = [self.message + footer]
 
     def send_data(self, data):
         """
@@ -146,9 +149,6 @@ class NotificationSender(ISender):
         Args:
             data: Data to send (can be string or dict)
         """
-
-        url = self.notification
-        self.apobj.add(url)
         self.apobj.notify(body=data)
 
     def _notify_or_fail(self, content: str):
@@ -158,9 +158,6 @@ class NotificationSender(ISender):
             raise RuntimeError("Notification delivery failed")
 
     def send_chunked(self, message, max_len=1500):
-
-        url = self.notification
-        self.apobj.add(url)
 
         blocks = [
             b + self.delimiter for b in message.split(self.delimiter) if b.strip()
