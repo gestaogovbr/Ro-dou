@@ -1,3 +1,4 @@
+import json
 from collections import namedtuple
 from unittest.mock import Mock, MagicMock, patch
 import pytest
@@ -696,3 +697,88 @@ def test_apprise_accepts_teams_webhook(teams_url):
 
     assert apobj.add(teams_url) is True
     assert "workflows" in apobj[0].secure_protocol
+
+
+def _item(title):
+    return {
+        "section": "Seção 1",
+        "title": title,
+        "href": "https://example.com",
+        "abstract": "abstract",
+        "date": "01/01/2024",
+    }
+
+
+def _search(result, header=None):
+    return {"header": header, "department": None, "result": result}
+
+
+class TestNotificationSenderSemRepeticao:
+    """Cada publicação, cabeçalho e rodapé deve ser enviado uma única vez."""
+
+    @pytest.mark.parametrize(
+        "report",
+        [
+            pytest.param(
+                [
+                    _search(
+                        {
+                            "single_group": {
+                                "termo 1": {"single_department": [_item("PUB-A")]},
+                                "termo 2": {"single_department": [_item("PUB-B")]},
+                            }
+                        }
+                    )
+                ],
+                id="termos",
+            ),
+            pytest.param(
+                [
+                    _search(
+                        {
+                            "single_group": {
+                                "termo 1": {
+                                    "Órgão 1": [_item("PUB-A")],
+                                    "Órgão 2": [_item("PUB-B")],
+                                }
+                            }
+                        }
+                    )
+                ],
+                id="orgaos",
+            ),
+            pytest.param(
+                [
+                    _search(
+                        {"single_group": {"termo": {"single_department": [_item(t)]}}},
+                        header=header,
+                    )
+                    for header, t in (("Busca 1", "PUB-A"), ("Busca 2", "PUB-B"))
+                ],
+                id="buscas",
+            ),
+            pytest.param(
+                [
+                    _search(
+                        {
+                            "Grupo 1": {"termo": {"single_department": [_item("PUB-A")]}},
+                            "Grupo 2": {"termo": {"single_department": [_item("PUB-B")]}},
+                        }
+                    )
+                ],
+                id="grupos",
+            ),
+        ],
+    )
+    def test_send_nao_repete_conteudo(self, mock_report_config, report):
+        config = mock_report_config._replace(notification="json://localhost")
+        with patch("apprise.plugins.custom_json.requests.request") as mock_post:
+            mock_post.return_value.status_code = 200
+            NotificationSender(config).send(report)
+
+        sent = "".join(
+            json.loads(call.kwargs["data"])["message"]
+            for call in mock_post.call_args_list
+        )
+        for text in ("PUB-A", "PUB-B", "Test Header", "Test Footer"):
+            assert sent.count(text) == 1, text
