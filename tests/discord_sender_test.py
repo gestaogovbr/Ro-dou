@@ -111,6 +111,46 @@ def test_send_embeds_to_discord_in_batches_of_ten(
     ]
 
 
+def test_send_embeds_to_discord_respects_total_chars_per_message(
+    session_mocker: MockerFixture, mocked_specs
+):
+    session_mocker.patch("dags.ro_dou_src.notification.discord_sender.requests.post")
+    sender = DiscordSender(mocked_specs)
+    # 1.000 caracteres por embed: 6 somam exatamente o limite de 6.000.
+    items = [
+        {
+            "title": f"title {i:04d}",
+            "abstract": "a" * 990,
+            "href": f"http://link-{i}.com",
+        }
+        for i in range(8)
+    ]
+    sender.send_embeds(items)
+
+    sent = [call.kwargs["json"]["embeds"] for call in requests.post.call_args_list]
+    assert [len(embeds) for embeds in sent] == [6, 2]
+    assert [embed["title"] for embeds in sent for embed in embeds] == [
+        f"title {i:04d}" for i in range(8)
+    ]
+
+
+@pytest.mark.parametrize(
+    "item_field, embed_field, limit",
+    [("title", "title", 256), ("abstract", "description", 4096)],
+)
+def test_send_embeds_to_discord_truncates_long_fields(
+    session_mocker: MockerFixture, mocked_specs, item_field, embed_field, limit
+):
+    session_mocker.patch("dags.ro_dou_src.notification.discord_sender.requests.post")
+    sender = DiscordSender(mocked_specs)
+    item = {"title": "title", "abstract": "abstract", "href": "http://link.com"}
+    item[item_field] = "a" * limit + "b"
+    sender.send_embeds([item])
+
+    [embed] = requests.post.call_args.kwargs["json"]["embeds"]
+    assert embed[embed_field] == "a" * limit
+
+
 def _send_report(specs):
     search_report = [
         {
