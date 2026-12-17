@@ -81,6 +81,18 @@ class INLABSSQLModeHook(INLABSHook):
         def escape_sql_literal(value: str) -> str:
             return value.replace("'", "''")
 
+        def escape_regex(value: str) -> str:
+            """Escape a term so its punctuation is matched as plain text."""
+            return re.sub(r"([\\.^$*+?{}\[\]|()])", r"\\\1", escape_sql_literal(value))
+
+        def whole_term_pattern(value: str) -> str:
+            """Regex for the term as a whole phrase.
+
+            Lookarounds are used instead of ``\\y`` because a term may start or
+            end with punctuation, as in "Petrobras S.A.".
+            """
+            return rf"(?<!\w){escape_regex(value)}(?!\w)"
+
         allowed_keys = [
             "name",
             "pubname",
@@ -107,10 +119,7 @@ class INLABSSQLModeHook(INLABSHook):
             # Blank out the ignored passages only for the comparison. The "#"
             # keeps the words around a removed passage from forming a new match,
             # and OFFSET 0 makes PostgreSQL clean each text once, not per term.
-            ignored_pattern = "|".join(
-                re.sub(r"([\\.^$*+?{}\[\]|()])", r"\\\1", escape_sql_literal(term))
-                for term in ignored_terms
-            )
+            ignored_pattern = "|".join(escape_regex(term) for term in ignored_terms)
             source += (
                 rf" CROSS JOIN LATERAL (SELECT regexp_replace({searched_text}, "
                 rf"dou_inlabs.unaccent('(?<!\w)(?:{ignored_pattern})(?!\w)'), "
@@ -154,17 +163,15 @@ class INLABSSQLModeHook(INLABSHook):
                                     sub_conditions.append(operator)
                                 else:
                                     operator = "~*" if like_positive else "!~*"
-                                    sub_term = escape_sql_literal(sub_term)
                                     sub_conditions.append(
-                                        rf"{searched_text} {operator} dou_inlabs.unaccent('\y{sub_term}\y')",
+                                        rf"{searched_text} {operator} dou_inlabs.unaccent('{whole_term_pattern(sub_term)}')",
                                     )
 
                             key_conditions.append("(" + "".join(sub_conditions) + ")")
 
                         else:
-                            term = escape_sql_literal(term)
                             key_conditions.append(
-                                rf"{searched_text} ~* dou_inlabs.unaccent('\y{term}\y')"
+                                rf"{searched_text} ~* dou_inlabs.unaccent('{whole_term_pattern(term)}')"
                             )
 
                     conditions.append("(" + " OR ".join(key_conditions) + ")")
@@ -185,7 +192,7 @@ class INLABSSQLModeHook(INLABSHook):
                     "("
                     + " AND ".join(
                         [
-                            rf"dou_inlabs.unaccent(texto) !~* dou_inlabs.unaccent('\y{escape_sql_literal(value)}\y')"
+                            rf"dou_inlabs.unaccent(texto) !~* dou_inlabs.unaccent('{whole_term_pattern(value)}')"
                             for value in values
                         ]
                     )
