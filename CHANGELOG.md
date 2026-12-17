@@ -1,6 +1,26 @@
 # Changelog
 
 ## What's Changed
+## [0.14.0] - 2026-12-17
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+*Feat/390 Adiciona o parâmetro terms_ignore_scope às buscas no INLABS, permitindo escolher entre excluir a publicação inteira (comportamento padrão) ou desconsiderar apenas as ocorrências dos termos ignorados, preservando a publicação quando houver outras correspondências válidas com os termos pesquisados. by @HenriqueLopes741 in https://github.com/gestaogovbr/Ro-dou/pull/392
+
+### 🚀 Outros
+* Substitui o git-rsync por sidecars by @edulauer in https://github.com/gestaogovbr/Ro-dou/pull/391
+* fix: codifica usuário e senha do PostgreSQL nas conexões do Helm by @lbarrosby in https://github.com/gestaogovbr/Ro-dou/pull/384
+* fix: a busca com date MES não quebra mais no fim do mês by @felipe1fan in https://github.com/gestaogovbr/Ro-dou/pull/393
+* fix: envia os embeds do Discord em lotes de 10 by @Cosmess in https://github.com/gestaogovbr/Ro-dou/pull/394
+* fix: evita publicações repetidas no envio pelo notification by @HenriqueLopes741 in https://github.com/gestaogovbr/Ro-dou/pull/396
+
+
+## New Contributors
+* @felipe1fan made their first contribution in https://github.com/gestaogovbr/Ro-dou/pull/393
+* @Cosmess made their first contribution in https://github.com/gestaogovbr/Ro-dou/pull/394
+
+**Full Changelog**: https://github.com/gestaogovbr/Ro-dou/compare/0.13.6...0.13.7
+
 ## [0.13.5] - 2026-10-23
 <!-- Release notes generated using configuration in .github/release.yml at main -->
 
