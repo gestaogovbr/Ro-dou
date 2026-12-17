@@ -6,9 +6,11 @@ dag:
     sources:
     - INLABS
     terms:
-    - câmara
+    - Universidade Federal do Rio Grande
     terms_ignore:
-    - deputados
+    - Universidade Federal do Rio Grande do Sul
+    - Universidade Federal do Rio Grande do Norte
+    terms_ignore_scope: ocorrencia
   report:
     emails:
       - destination@economia.gov.br
