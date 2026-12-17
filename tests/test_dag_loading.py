@@ -150,7 +150,7 @@ class TestDAGLoading:
         search_terms = mock_hook.return_value.search_text.call_args.kwargs[
             "search_terms"
         ]
-        assert search_terms["terms_ignore_scope"] == "OCCURRENCE"
+        assert search_terms["terms_ignore_scope"] == "ocorrencia"
         assert search_terms["terms_ignore"] == [
             "Universidade Federal do Rio Grande do Sul",
             "Universidade Federal do Rio Grande do Norte",

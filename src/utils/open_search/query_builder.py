@@ -20,8 +20,8 @@ class OpenSearchQueryBuilder:
     - ``identifica``, ``titulo``, ``subtitulo``, ``name``: title/name filters
       (match-phrase).
     - ``terms_ignore``: exact phrases to exclude from ``texto_plain``.
-    - ``terms_ignore_scope``: ``PUBLICATION`` (default) excludes publications
-      containing an ignored phrase; ``OCCURRENCE`` only disregards ``texto``
+    - ``terms_ignore_scope``: ``publicacao`` (default) excludes publications
+      containing an ignored phrase; ``ocorrencia`` only disregards ``texto``
       matches that overlap an ignored phrase.
 
     Example usage::
@@ -377,7 +377,7 @@ class OpenSearchQueryBuilder:
         }
 
         ignored_occurrences = None
-        if self.payload.get("terms_ignore_scope") == "OCCURRENCE":
+        if self.payload.get("terms_ignore_scope") == "ocorrencia":
             ignored_occurrences = [
                 term for term in filtered_dict.pop("terms_ignore", []) if term.strip()
             ]

@@ -26,13 +26,12 @@ Neste segmento, você encontrará uma série de exemplos práticos de utilizaç�
 * [Exemplo 18](#exemplo-18) — ocultar filtros de pesquisa no relatório (`hide_filters`)
 * [Exemplo 19](#exemplo-19) — busca sem termos, filtrando só por órgão e tipo de publicação
 * [Exemplo 20](#exemplo-20) — notificação de falha na execução da DAG (`on_failure_callback`)
-* [Exemplo 21](#exemplo-21) — termos a serem ignorados na busca (`terms_ignore`)
+* [Exemplo 21](#exemplo-21) — termos a serem ignorados na busca (`terms_ignore` e `terms_ignore_scope`)
 * [Exemplo 22](#exemplo-22) — resumo automático com IA generativa
 * [Exemplo 23](#exemplo-23) — busca no Diário Oficial do Estado de São Paulo (DOESP)
 * [Exemplo 24](#exemplo-24) — omitir anexos e tabelas do corpo do texto
 * [Exemplo 25](#exemplo-25) — resumo executivo geral com IA generativa
 * [Exemplo 26](#exemplo-26) — envio para o Microsoft Teams (`notification`)
-* [Exemplo 27](#exemplo-27) — termos ignorados apenas na ocorrência (`terms_ignore_scope`)
 
 ### Exemplo 1
 
@@ -586,9 +585,18 @@ dag:
 ```
 
 ### Exemplo 21
-Esta configuração permite que seja configurado uma lista de termos a serem ignorados
-na busca. No exemplo abaixo serão ignorados as publicações que tiverem o termo "deputados"
-no corpo do texto.
+Esta configuração permite definir uma lista de termos a serem ignorados na busca
+com `terms_ignore`. O parâmetro `terms_ignore_scope` define como essa lista é aplicada:
+
+- `publicacao` (padrão): exclui a publicação inteira quando ela contém um termo ignorado.
+- `ocorrencia`: desconsidera apenas os trechos ignorados e mantém a publicação se algum
+  termo de `terms` aparecer fora deles. Esse escopo está disponível somente para o INLABS
+  e não altera o texto exibido no relatório.
+
+No exemplo abaixo, a busca por "câmara" desconsidera as ocorrências dentro de "câmara dos
+deputados", mas mantém publicações que também mencionem outra câmara, como "câmara municipal".
+Com `terms_ignore_scope: publicacao`, ou sem esse parâmetro, qualquer publicação que cite
+"câmara dos deputados" será excluída por inteiro.
 
 ```yaml
 dag:
@@ -601,7 +609,8 @@ dag:
     terms:
     - câmara
     terms_ignore:
-    - deputados
+    - câmara dos deputados
+    terms_ignore_scope: ocorrencia
   report:
     emails:
       - destination@economia.gov.br
@@ -777,31 +786,3 @@ envio aparece como `notify_teams_N`, em que `N` é a posição da URL na lista.
     O parâmetro `sig` da URL autoriza qualquer pessoa a publicar no canal.
     Não compartilhe a URL nem a versione em repositórios públicos; em caso de
     vazamento, exclua o fluxo no Workflows e crie outro.
-
-### Exemplo 27
-Por padrão, `terms_ignore` exclui a publicação inteira. Com `terms_ignore_scope: OCCURRENCE`,
-apenas os trechos ignorados são desconsiderados. O recurso está disponível somente para o INLABS.
-
-No exemplo abaixo, a busca pela Universidade Federal do Rio Grande (FURG) não retorna publicações
-que citam somente a UFRGS ou a UFRN, mas mantém as que também citam a FURG, como uma portaria de
-redistribuição de servidor entre as instituições.
-
-```yaml
-dag:
-  id: terms_ignore_occurrence_example
-  description: DAG de exemplo com termos ignorados por ocorrência
-  dataset: inlabs
-  search:
-    sources:
-    - INLABS
-    terms:
-    - Universidade Federal do Rio Grande
-    terms_ignore:
-    - Universidade Federal do Rio Grande do Sul
-    - Universidade Federal do Rio Grande do Norte
-    terms_ignore_scope: OCCURRENCE
-  report:
-    emails:
-      - destination@economia.gov.br
-    subject: "Teste do Ro-dou - Termos ignorados por ocorrência"
-```

@@ -1953,7 +1953,7 @@ _UFRGS = "Universidade Federal do Rio Grande do Sul"
 
 
 def _transform_ignoring_occurrences(inlabs_hook, rows, terms, **overrides):
-    """Run the transform step as the hook does for the OCCURRENCE scope."""
+    """Run the transform step as the hook does for the ocorrencia scope."""
     params = {
         "ai_config": _MIN_AI_CONFIG,
         "ai_search_config": _MIN_AI_SEARCH_CONFIG,
@@ -2053,7 +2053,7 @@ def test_ignored_occurrences_do_not_count_as_matched_terms_in_sql_mode(inlabs_ho
 
 @pytest.mark.parametrize(
     "scope, ignored",
-    [("OCCURRENCE", [_UFRGS]), ("PUBLICATION", []), (None, [])],
+    [("ocorrencia", [_UFRGS]), ("publicacao", []), (None, [])],
 )
 def test_ignored_occurrences_from_search_terms(inlabs_hook, scope, ignored):
     search_terms = {"terms_ignore": [_UFRGS], "terms_ignore_scope": scope}
@@ -2095,7 +2095,7 @@ def test_batch_terms_without_ignored_occurrences_keeps_batches_of_500(inlabs_hoo
         {
             "texto": terms,
             "terms_ignore": ["termo ignorado"],
-            "terms_ignore_scope": "PUBLICATION",
+            "terms_ignore_scope": "publicacao",
         }
     )
 
@@ -2112,7 +2112,7 @@ def test_batch_terms_with_ignored_occurrences_respects_the_clause_limit(inlabs_h
     ignored = ["termo ignorado um", "termo ignorado dois"]
 
     batches = inlabs_hook._batch_terms(
-        {"texto": terms, "terms_ignore": ignored, "terms_ignore_scope": "OCCURRENCE"}
+        {"texto": terms, "terms_ignore": ignored, "terms_ignore_scope": "ocorrencia"}
     )
 
     assert sum(batches, []) == terms
@@ -2122,12 +2122,12 @@ def test_batch_terms_with_ignored_occurrences_respects_the_clause_limit(inlabs_h
 
 
 @pytest.mark.parametrize(
-    "scope, matched_terms", [("OCCURRENCE", ["a", "b"]), ("PUBLICATION", ["a"])]
+    "scope, matched_terms", [("ocorrencia", ["a", "b"]), ("publicacao", ["a"])]
 )
 def test_search_hits_merges_matched_terms_only_in_occurrence_scope(
     inlabs_hook, scope, matched_terms
 ):
-    """The smaller batches of OCCURRENCE must not hide terms of a publication.
+    """The smaller batches of ocorrencia must not hide terms of a publication.
 
     The other searches keep reporting the terms of the first batch only.
     """

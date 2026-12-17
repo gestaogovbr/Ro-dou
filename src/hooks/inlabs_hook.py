@@ -77,10 +77,10 @@ class INLABSHook(BaseHook):
     def _ignored_occurrences(search_terms: dict) -> list:
         """Return the ignored terms when they apply per occurrence.
 
-        With the PUBLICATION scope the backend already dropped the publications
+        With the publicacao scope the backend already dropped the publications
         containing them, so there is nothing left to disregard.
         """
-        if search_terms.get("terms_ignore_scope") != "OCCURRENCE":
+        if search_terms.get("terms_ignore_scope") != "ocorrencia":
             return []
         return [
             term for term in search_terms.get("terms_ignore") or [] if term.strip()
@@ -207,7 +207,7 @@ class INLABSHook(BaseHook):
         """Split the terms into batches that fit in a single OpenSearch query.
 
         OpenSearch counts every word of an ``intervals`` query as a clause, and
-        the ignored phrases are repeated for each term, so the OCCURRENCE scope
+        the ignored phrases are repeated for each term, so the ocorrencia scope
         reaches the limit of 1024 clauses with far fewer terms.
         """
         ignored_words = len(
@@ -238,7 +238,7 @@ class INLABSHook(BaseHook):
     def _search_hits(self, client: OpenSearch, search_terms: dict) -> list:
         """Search all batches, returning each publication once.
 
-        With the OCCURRENCE scope, the terms matched by the same publication in
+        With the ocorrencia scope, the terms matched by the same publication in
         different batches are merged, since its batches are much smaller.
         """
         merge_terms = bool(self._ignored_occurrences(search_terms))

@@ -147,7 +147,7 @@ def test_split_sql_terms(inlabs_searcher, sql_terms, sql_splitted_terms):
     )
 
 
-@pytest.mark.parametrize("scope", ["OCCURRENCE", "PUBLICATION"])
+@pytest.mark.parametrize("scope", ["ocorrencia", "publicacao"])
 def test_apply_filters_forwards_terms_ignore_scope(inlabs_searcher, scope):
     search_terms = inlabs_searcher._apply_filters(
         {"texto": ["a"]},

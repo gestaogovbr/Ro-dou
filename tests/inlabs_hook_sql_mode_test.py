@@ -20,7 +20,7 @@ def test_generate_sql_occurrence_scope_searches_outside_ignored_terms():
         {
             "texto": ["câmara", "senado & sessão"],
             "terms_ignore": ["câmara dos deputados", "Sant'Anna"],
-            "terms_ignore_scope": "OCCURRENCE",
+            "terms_ignore_scope": "ocorrencia",
             "pubdate": ["2026-09-23"],
         }
     )["select"]
@@ -52,7 +52,7 @@ def test_generate_sql_publication_scope_keeps_excluding_the_whole_publication():
     )
     assert (
         INLABSSQLModeHook._generate_sql(
-            {**payload, "terms_ignore_scope": "PUBLICATION"}
+            {**payload, "terms_ignore_scope": "publicacao"}
         )["select"]
         == without_scope
     )
@@ -63,7 +63,7 @@ def test_generate_sql_occurrence_scope_skips_blank_ignored_terms():
     payload = {
         "texto": ["câmara"],
         "terms_ignore": ["câmara dos deputados", "", " "],
-        "terms_ignore_scope": "OCCURRENCE",
+        "terms_ignore_scope": "ocorrencia",
         "pubdate": ["2026-09-23"],
     }
 
@@ -78,7 +78,7 @@ def test_generate_sql_occurrence_scope_treats_ignored_terms_as_plain_text():
         {
             "texto": ["FURG"],
             "terms_ignore": ["Rio Grande (FURG)", "Petrobras S.A."],
-            "terms_ignore_scope": "OCCURRENCE",
+            "terms_ignore_scope": "ocorrencia",
             "pubdate": ["2026-09-23"],
         }
     )["select"]
