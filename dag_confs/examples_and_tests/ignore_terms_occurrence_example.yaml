@@ -10,7 +10,7 @@ dag:
     terms_ignore:
     - Universidade Federal do Rio Grande do Sul
     - Universidade Federal do Rio Grande do Norte
-    terms_ignore_scope: OCCURRENCE
+    terms_ignore_scope: ocorrencia
   report:
     emails:
       - destination@economia.gov.br

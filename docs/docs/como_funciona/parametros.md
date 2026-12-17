@@ -31,9 +31,9 @@ Quando a fonte `DOESP` for utilizada, o parâmetro `journals` poderá ser inform
 - **department** *(opcional)*: Lista de unidades a serem filtradas na busca. O nome deve ser idêntico ao da publicação.
 - **department_ignore** *(opcional)*: Lista de unidades e subordinadas a serem desconsideradas na busca. O nome deve ser idêntico ao da publicação.
 - **terms_ignore** *(opcional)*: Lista de termos serem desconsideradas na busca. O nome deve ser idêntico ao da publicação. **(O recurso está disponível para DOU – limitado ao excerto – e INLABS)**
-- **terms_ignore_scope** *(opcional)*: Define o que acontece quando um termo de `terms_ignore` é encontrado. Default: PUBLICATION. **(O valor OCCURRENCE está disponível apenas para INLABS e exige `terms`)**
-    - `PUBLICATION`: exclui a publicação inteira.
-    - `OCCURRENCE`: desconsidera apenas os trechos iguais aos termos ignorados. A publicação é mantida se algum termo de `terms` aparecer fora desses trechos, e o texto exibido no relatório não é alterado. [Veja o Exemplo 27](exemplos.md#exemplo-27).
+- **terms_ignore_scope** *(opcional)*: Define o que acontece quando um termo de `terms_ignore` é encontrado. Default: publicacao. **(O valor ocorrencia está disponível apenas para INLABS e exige `terms`)**
+    - `publicacao`: exclui a publicação inteira.
+    - `ocorrencia`: desconsidera apenas os trechos iguais aos termos ignorados. A publicação é mantida se algum termo de `terms` aparecer fora desses trechos, e o texto exibido no relatório não é alterado. [Veja o Exemplo 21](exemplos.md#exemplo-21).
 - **dou_sections** *(opcional)*: Lista de seções do DOU onde a busca deverá ser realizada. Valores aceitos: SECAO_1, SECAO_2, SECAO_3, EDICAO_EXTRA, EDICAO_SUPLEMENTAR, TODOS. Default: TODOS.
 - **journals** *(opcional)*: Lista de cadernos do Diário Oficial do Estado de São Paulo (DOE-SP) onde a busca deverá ser realizada. Disponível apenas para `DOESP`.
 - **field** *(opcional)*: Campos dos quais os termos devem ser pesquisados. Valores: TUDO, TITULO, CONTEUDO. Default: TUDO.

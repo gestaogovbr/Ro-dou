@@ -677,7 +677,7 @@ class INLABSSearcher(BaseSearcher):
         show_relevancy: Optional[bool] = None,
         pubtype: List[str] = None,
         reference_date: datetime = datetime.now(),
-        terms_ignore_scope: str = "PUBLICATION",
+        terms_ignore_scope: str = "publicacao",
     ) -> Dict:
         """
         Execute a search with given parameters, applying filters and
@@ -712,9 +712,9 @@ class INLABSSearcher(BaseSearcher):
             pubtype (List[str]): List of publication types to filter the search.
             reference_date (datetime, optional): Reference date for the
                 search. Defaults to now.
-            terms_ignore_scope (str): PUBLICATION drops any publication that
-                contains an ignored term; OCCURRENCE only disregards the
-                ignored passages. Defaults to PUBLICATION.
+            terms_ignore_scope (str): publicacao drops any publication that
+                contains an ignored term; ocorrencia only disregards the
+                ignored passages. Defaults to publicacao.
 
         Returns:
             Dict: Grouped search results.
@@ -785,7 +785,7 @@ class INLABSSearcher(BaseSearcher):
         pubtype: List[str],
         reference_date: datetime,
         search_date: str,
-        terms_ignore_scope: str = "PUBLICATION",
+        terms_ignore_scope: str = "publicacao",
     ):
         """Apply `sections`, `departments`, `pubtypes` and `date` filters
         to the search_terms dictionary."""

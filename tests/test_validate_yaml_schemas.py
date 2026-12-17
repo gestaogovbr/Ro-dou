@@ -167,33 +167,37 @@ def _terms_ignore_scope_data(**search):
 def test_terms_ignore_scope_defaults_to_publication():
     config = RoDouConfig(**_terms_ignore_scope_data())
 
-    assert config.dag.search[0].terms_ignore_scope == "PUBLICATION"
+    assert config.dag.search[0].terms_ignore_scope == "publicacao"
 
 
 @pytest.mark.parametrize("sources", [["INLABS"], ["INLABS", "QD"]])
 def test_terms_ignore_scope_accepts_occurrence_for_inlabs(sources):
     config = RoDouConfig(
-        **_terms_ignore_scope_data(sources=sources, terms_ignore_scope="OCCURRENCE")
+        **_terms_ignore_scope_data(sources=sources, terms_ignore_scope="ocorrencia")
     )
 
-    assert config.dag.search[0].terms_ignore_scope == "OCCURRENCE"
+    assert config.dag.search[0].terms_ignore_scope == "ocorrencia"
 
 
 @pytest.mark.parametrize(
     "search, message",
     [
         ({"terms_ignore_scope": "TRECHO"}, "terms_ignore_scope"),
+        ({"terms_ignore_scope": "publication"}, "terms_ignore_scope"),
+        ({"terms_ignore_scope": "occurrence"}, "terms_ignore_scope"),
+        ({"terms_ignore_scope": "PUBLICATION"}, "terms_ignore_scope"),
+        ({"terms_ignore_scope": "OCCURRENCE"}, "terms_ignore_scope"),
         (
-            {"terms_ignore_scope": "OCCURRENCE", "sources": ["DOU"]},
+            {"terms_ignore_scope": "ocorrencia", "sources": ["DOU"]},
             "disponível apenas para a fonte INLABS",
         ),
         (
-            {"terms_ignore_scope": "OCCURRENCE", "sources": ["DOESP"]},
+            {"terms_ignore_scope": "ocorrencia", "sources": ["DOESP"]},
             "disponível apenas para a fonte INLABS",
         ),
         (
             {
-                "terms_ignore_scope": "OCCURRENCE",
+                "terms_ignore_scope": "ocorrencia",
                 "terms": None,
                 "department": ["Ministério da Educação"],
             },

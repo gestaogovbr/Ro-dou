@@ -203,13 +203,13 @@ class SearchConfig(BaseModel):
         default=None,
         description="Lista de termos que deverão ser ignorados na pesquisa. ",
     )
-    terms_ignore_scope: Literal["PUBLICATION", "OCCURRENCE"] = Field(
-        default="PUBLICATION",
-        description="Escopo de aplicação do terms_ignore. PUBLICATION: exclui a "
-        "publicação inteira quando ela contém um termo ignorado. OCCURRENCE: "
+    terms_ignore_scope: Literal["publicacao", "ocorrencia"] = Field(
+        default="publicacao",
+        description="Escopo de aplicação do terms_ignore. publicacao: exclui a "
+        "publicação inteira quando ela contém um termo ignorado. ocorrencia: "
         "desconsidera apenas os trechos ignorados e mantém a publicação se ainda "
-        "houver correspondência com terms. Default: PUBLICATION. "
-        "(OCCURRENCE disponível apenas no INLABS)",
+        "houver correspondência com terms. Default: publicacao. "
+        "(ocorrencia disponível apenas no INLABS)",
     )
     field: Optional[str] = Field(
         default="TUDO",
@@ -313,15 +313,15 @@ class SearchConfig(BaseModel):
                 "terms, department ou pubtype"
             )
 
-        if self.terms_ignore_scope == "OCCURRENCE":
+        if self.terms_ignore_scope == "ocorrencia":
             if "INLABS" not in self.sources or {"DOU", "DOESP"} & set(self.sources):
                 raise ValueError(
-                    "terms_ignore_scope: OCCURRENCE está disponível apenas para a "
+                    "terms_ignore_scope: ocorrencia está disponível apenas para a "
                     "fonte INLABS."
                 )
             if not self.terms:
                 raise ValueError(
-                    "terms_ignore_scope: OCCURRENCE exige o parâmetro 'terms'."
+                    "terms_ignore_scope: ocorrencia exige o parâmetro 'terms'."
                 )
         return self
 

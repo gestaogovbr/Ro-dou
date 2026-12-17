@@ -292,7 +292,7 @@ def test_occurrence_scope_matches_only_outside_ignored_phrases(query_builder):
             "Universidade Federal do Rio Grande do Sul",
             "Universidade Federal do Rio Grande do Norte",
         ],
-        "terms_ignore_scope": "OCCURRENCE",
+        "terms_ignore_scope": "ocorrencia",
         "pubdate": ["2024-04-01"],
     }
 
@@ -348,7 +348,7 @@ def test_occurrence_scope_applies_to_every_term_of_the_expression(query_builder)
     query_builder.payload = {
         "texto": ["câmara & portaria ! edital"],
         "terms_ignore": ["câmara dos deputados"],
-        "terms_ignore_scope": "OCCURRENCE",
+        "terms_ignore_scope": "ocorrencia",
         "pubdate": ["2024-04-01"],
     }
 
@@ -376,6 +376,6 @@ def test_publication_scope_keeps_excluding_the_whole_publication(query_builder):
     }
     query_builder.payload = payload
     without_scope = query_builder.build()
-    query_builder.payload = {**payload, "terms_ignore_scope": "PUBLICATION"}
+    query_builder.payload = {**payload, "terms_ignore_scope": "publicacao"}
 
     assert query_builder.build() == without_scope
