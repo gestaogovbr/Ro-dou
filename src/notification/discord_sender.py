@@ -3,6 +3,12 @@ import requests
 from notification.isender import ISender, remove_html_tags
 from schemas import ReportConfig
 
+# Acima destes limites o Discord recusa a mensagem com erro 400.
+MAX_EMBEDS_PER_MESSAGE = 10
+MAX_EMBED_CHARS_PER_MESSAGE = 6000
+MAX_TITLE_CHARS = 256
+MAX_DESCRIPTION_CHARS = 4096
+
 
 class DiscordSender(ISender):
     highlight_tags = ("__", "__")
@@ -57,18 +63,26 @@ class DiscordSender(ISender):
         self.send_data({"content": content})
 
     def send_embeds(self, items):
-        self.send_data(
-            {
-                "embeds": [
-                    {
-                        "title": item["title"],
-                        "description": item["abstract"],
-                        "url": item["href"],
-                    }
-                    for item in items
-                ]
+        batch = []
+        batch_chars = 0
+        for item in items:
+            embed = {
+                "title": item["title"][:MAX_TITLE_CHARS],
+                "description": item["abstract"][:MAX_DESCRIPTION_CHARS],
+                "url": item["href"],
             }
-        )
+            embed_chars = len(embed["title"]) + len(embed["description"])
+            if batch and (
+                len(batch) == MAX_EMBEDS_PER_MESSAGE
+                or batch_chars + embed_chars > MAX_EMBED_CHARS_PER_MESSAGE
+            ):
+                self.send_data({"embeds": batch})
+                batch = []
+                batch_chars = 0
+            batch.append(embed)
+            batch_chars += embed_chars
+        if batch:
+            self.send_data({"embeds": batch})
 
     def send_data(self, data):
         data["username"] = "Ro-DOU Bot"
