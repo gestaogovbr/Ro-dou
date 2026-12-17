@@ -150,10 +150,34 @@ def test_rename_section(inlabs_hook, pub_name_in, pub_name_out):
             "Designar Flavia para o cargo.",
             "Designar <%%>Flavia</%%> para o cargo.",
         ),
+        (
+            # Term ending with punctuation
+            ["Petrobras S.A."],
+            "Contrato com a Petrobras S.A. para fornecimento.",
+            "Contrato com a <%%>Petrobras S.A.</%%> para fornecimento.",
+        ),
+        (
+            # A term is still not matched inside a longer word
+            ["designa"],
+            "A designação foi publicada.",
+            "A designação foi publicada.",
+        ),
     ],
 )
 def test_highlight_terms(inlabs_hook, term, texto_in, texto_out):
     assert inlabs_hook.TextDictHandler()._highlight_terms(term, texto_in) == texto_out
+
+
+@pytest.mark.parametrize(
+    "keys, texto, matches",
+    [
+        (["Petrobras S.A."], "Contrato com a Petrobras S.A. para fornecimento.", "Petrobras S.A."),
+        (["R$ 1.000,00"], "Aplicada multa de R$ 1.000,00 à empresa.", "R$ 1.000,00"),
+        (["designa"], "A designação foi publicada.", ""),
+    ],
+)
+def test_find_matches_terms_with_punctuation(inlabs_hook, keys, texto, matches):
+    assert inlabs_hook.TextDictHandler()._find_matches(texto, keys) == matches
 
 
 @pytest.mark.parametrize(

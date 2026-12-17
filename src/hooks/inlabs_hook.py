@@ -631,7 +631,7 @@ class INLABSHook(BaseHook):
                 key
                 for key in keys
                 if re.search(
-                    r"\b" + re.escape(self._normalize(key)) + r"\b",
+                    self._any_phrase_pattern([self._normalize(key)]),
                     normalized_text,
                     re.IGNORECASE,
                 )
@@ -760,13 +760,15 @@ class INLABSHook(BaseHook):
             escaped_terms = [re.escape(self._normalize(term)) for term in terms if term]
             if not escaped_terms:
                 return text
-            pattern = rf"\b({'|'.join(escaped_terms)})\b"
+            pattern = rf"(?<!\w)({'|'.join(escaped_terms)})(?!\w)"
 
             normalized_text = self._normalize(text)
 
             if len(normalized_text) != len(text):
                 # direct case-insensitive match on original text
-                direct_pattern = rf"\b({'|'.join(re.escape(t) for t in terms if t)})\b"
+                direct_pattern = (
+                    rf"(?<!\w)({'|'.join(re.escape(t) for t in terms if t)})(?!\w)"
+                )
                 if ignored:
                     # Consume the ignored phrases first; they leave group 1 empty.
                     direct_pattern = (
