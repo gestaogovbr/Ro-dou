@@ -135,7 +135,7 @@ class TestDAGLoading:
         yaml_file = os.path.join(
             self.dag_generator.YAMLS_DIR,
             "examples_and_tests",
-            "ignore_terms_occurrence_example.yaml",
+            "ignore_terms_example.yaml",
         )
         specs = self.dag_generator.parser(yaml_file).parse()
         dag = self.dag_generator.create_dag(specs, yaml_file)
