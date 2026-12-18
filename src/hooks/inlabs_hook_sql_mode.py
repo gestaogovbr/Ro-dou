@@ -14,6 +14,12 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook  # type: igno
 
 from .inlabs_hook import INLABSHook
 
+_LOGICAL_OPERATORS = ("&", "|", "!")
+
+
+def _uses_operators(term: str) -> bool:
+    return any(operator in term for operator in _LOGICAL_OPERATORS)
+
 
 class INLABSSQLModeHook(INLABSHook):
     """Execute INLABS searches directly against PostgreSQL."""
@@ -54,7 +60,7 @@ class INLABSSQLModeHook(INLABSHook):
             [main_search_results, extra_search_results], ignore_index=True
         )
 
-        filtered_text_terms = self._filter_text_terms(search_terms["texto"])
+        filtered_text_terms = self._report_text_terms(search_terms["texto"])
         return (
             self.TextDictHandler().transform_search_results(
                 ai_config=ai_config,
@@ -74,6 +80,21 @@ class INLABSSQLModeHook(INLABSHook):
             if not all_results.empty
             else {}
         )
+
+    @classmethod
+    def _report_text_terms(cls, text_terms: list) -> list:
+        """Terms used to find and highlight matches in the report.
+
+        Only terms with operators are split, the others are kept whole, so
+        "Sistema Único de Saúde (SUS)" is reported as written.
+        """
+        report_terms = []
+        for term in text_terms:
+            if _uses_operators(term):
+                report_terms.extend(cls._filter_text_terms([term]))
+            elif term.strip():
+                report_terms.append(term.strip())
+        return report_terms
 
     @staticmethod
     def _generate_sql(payload: dict) -> dict:
@@ -132,7 +153,7 @@ class INLABSSQLModeHook(INLABSHook):
             f"WHERE (pubdate BETWEEN '{pub_date_from}' AND '{pub_date_to}')"
         )
 
-        term_operators = ["&", "!", "|", "(", ")"]
+        term_operators = [*_LOGICAL_OPERATORS, "(", ")"]
 
         conditions = []
         for key, values in filtered_dict.items():
@@ -140,7 +161,7 @@ class INLABSSQLModeHook(INLABSHook):
                 if any(values):
                     key_conditions = []
                     for term in values:
-                        if any(operator in term for operator in term_operators):
+                        if _uses_operators(term):
                             operator_str = "".join(term_operators)
                             sub_terms = re.split(rf"\s*([{operator_str}])\s*", term)
                             sub_terms = [
