@@ -30,3 +30,18 @@ ARG AI_PROVIDERS=""
 COPY requirements-ai.txt .
 
 RUN uv pip install --no-cache -r requirements-ai.txt
+
+# Sobrescreve os metadados OCI herdados da imagem do Airflow
+ARG VERSION=""
+ARG REVISION=""
+LABEL org.opencontainers.image.title="Ro-DOU" \
+  org.opencontainers.image.description="Gerador de DAGs no Apache Airflow para fazer clipping do Diário Oficial da União" \
+  org.opencontainers.image.authors="https://github.com/gestaogovbr/Ro-dou" \
+  org.opencontainers.image.vendor="Ministério da Gestão e da Inovação em Serviços Públicos" \
+  org.opencontainers.image.licenses="GPL-3.0" \
+  org.opencontainers.image.url="https://github.com/gestaogovbr/Ro-dou" \
+  org.opencontainers.image.documentation="https://gestaogovbr.github.io/Ro-dou/" \
+  org.opencontainers.image.source="https://github.com/gestaogovbr/Ro-dou" \
+  org.opencontainers.image.version="${VERSION}" \
+  org.opencontainers.image.ref.name="${VERSION}" \
+  org.opencontainers.image.revision="${REVISION}"
