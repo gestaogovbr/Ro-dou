@@ -1,6 +1,19 @@
 # Changelog
 
 ## What's Changed
+## [0.14.1] - 2026-12-28
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### 🚀 Outros
+* Fix: trata pontuação dos termos como texto no modo SQL do INLABS by @flip-sa in https://github.com/gestaogovbr/Ro-dou/pull/398
+* fix: imagem não herda mais os metadados OCI do Airflow by @felipe1fan in https://github.com/gestaogovbr/Ro-dou/pull/402
+
+## New Contributors
+* @flip-sa made their first contribution in https://github.com/gestaogovbr/Ro-dou/pull/398
+
+**Full Changelog**: https://github.com/gestaogovbr/Ro-dou/compare/0.14.0...0.14.1
+
 ## [0.14.0] - 2026-12-17
 <!-- Release notes generated using configuration in .github/release.yml at main -->
 
