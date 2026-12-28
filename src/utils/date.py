@@ -34,3 +34,20 @@ def get_reference_date(context: dict) -> date:
         else context["data_interval_end"]
     )
     return run_date.in_timezone(AIRFLOW_TIMEZONE).date()
+
+
+def is_dou_business_day(day: date) -> bool:
+    """Return whether a regular DOU edition is expected on `day`.
+
+    Weekends, national holidays and federal optional days (Carnaval, Corpus
+    Christi, Christmas and New Year's Eve...) may have no edition.
+    """
+    # Imported here so that DAG parsing does not depend on the calendar.
+    import holidays
+
+    if day.weekday() >= 5:
+        return False
+    calendar = holidays.Brazil(
+        years=day.year, categories=(holidays.PUBLIC, holidays.OPTIONAL)
+    )
+    return day not in calendar
