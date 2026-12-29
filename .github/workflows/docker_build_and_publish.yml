@@ -37,9 +37,15 @@ jobs:
         with:
           push: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.TAG_NAME }}
+          build-args: |
+            VERSION=${{ env.TAG_NAME }}
+            REVISION=${{ github.sha }}
 
       - name: Build and push Docker image latest
         uses: docker/build-push-action@ad44023a93711e3deb337508980b4b5e9bcdc5dc
         with:
           push: true
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          build-args: |
+            VERSION=${{ env.TAG_NAME }}
+            REVISION=${{ github.sha }}
