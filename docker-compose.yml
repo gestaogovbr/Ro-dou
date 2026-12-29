@@ -39,35 +39,35 @@
 x-airflow-common: &airflow-common
   build:
     context: .
-  environment: &airflow-common-env
-    #AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session'
-    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false'
-    AIRFLOW__CORE__DEFAULT_TIMEZONE: 'America/Sao_Paulo'
+  environment:
+    &airflow-common-env #AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session'
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: "America/Sao_Paulo"
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
-    AIRFLOW__CORE__FERNET_KEY: 'Uqv6pwYWJn7xifR3QAkifMTkupos8mkxaQL2Q7Ydsqw='
-    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__FERNET_KEY: "Uqv6pwYWJn7xifR3QAkifMTkupos8mkxaQL2Q7Ydsqw="
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
-    AIRFLOW__CORE__TEST_CONNECTION: 'enabled'
-    AIRFLOW__EMAIL__DEFAULT_EMAIL_ON_FAILURE: 'false'
-    AIRFLOW__EMAIL__DEFAULT_EMAIL_ON_RETRY: 'false'
+    AIRFLOW__CORE__TEST_CONNECTION: "enabled"
+    AIRFLOW__EMAIL__DEFAULT_EMAIL_ON_FAILURE: "false"
+    AIRFLOW__EMAIL__DEFAULT_EMAIL_ON_RETRY: "false"
 
     AIRFLOW__SMTP__SMTP_HOST: "smtp4dev"
     AIRFLOW__SMTP__SMTP_MAIL_FROM: "rodou@gestao.gov.br"
     AIRFLOW__SMTP__SMTP_PORT: 25
-    AIRFLOW__SMTP__SMTP_STARTTLS: 'false'
+    AIRFLOW__SMTP__SMTP_STARTTLS: "false"
     # AIRFLOW__SMTP__SMTP_USER:
     # AIRFLOW__SMTP__SMTP_PASSWORD:
     AIRFLOW_CONN_SMTP_DEFAULT: '{"conn_type": "smtp", "host": "smtp4dev", "port": 25, "login": "", "password": "", "extra": {"disable_ssl": true, "from_email": "rodou@gestao.gov.br"}}'
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
 
-    AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: 'America/Sao_Paulo'
+    AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: "America/Sao_Paulo"
     AIRFLOW__WEBSERVER__SECRET_KEY: "super-secret-airflow-key-2026"
     AIRFLOW__API_AUTH__JWT_SECRET: "super-jwt-secret-2026"
 
     AIRFLOW__API__BASE_URL: http://localhost:8080
 
-    _AIRFLOW_DB_MIGRATE: 'true'
-    _AIRFLOW_WWW_USER_CREATE: 'true'
+    _AIRFLOW_DB_MIGRATE: "true"
+    _AIRFLOW_WWW_USER_CREATE: "true"
     _AIRFLOW_WWW_USER_USERNAME: airflow
     _AIRFLOW_WWW_USER_PASSWORD: airflow
 
@@ -76,7 +76,7 @@ x-airflow-common: &airflow-common
 
     RO_DOU__DAG_CONF_DIR: /opt/airflow/dags/ro_dou/dag_confs
 
-    RO_DOU_INLABS_USE_OPENSEARCH: 'false'
+    RO_DOU_INLABS_USE_OPENSEARCH: "false"
     OPENSEARCH_HOST: http://opensearch:9200
     OPENSEARCH_USER: OPENSEARCH_USER
     OPENSEARCH_PASS: OPENSEARCH_PASS
@@ -90,11 +90,21 @@ x-airflow-common: &airflow-common
     - ./schemas:/opt/airflow/schemas # for test purpose
     - ./tools:/opt/airflow/tools # for development purpose
   user: "${AIRFLOW_UID:-50000}:0"
+  networks:
+    - db
+    - app
   depends_on:
     postgres:
       condition: service_healthy
     opensearch:
       condition: service_healthy
+
+# Configurando o logging para limitar o tamanho dos arquivos de log e a quantidade de arquivos de log.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 services:
   postgres:
@@ -103,16 +113,18 @@ services:
       POSTGRES_USER: airflow
       POSTGRES_PASSWORD: airflow
       POSTGRES_DB: airflow
-    ports:
-      - 5432:5432
+    networks:
+      - db
     volumes:
       - ./mnt/pgdata:/var/lib/postgresql/data
       - ./dag_load_inlabs/sql/:/sql
     healthcheck:
-      test: [ "CMD", "pg_isready", "-U", "airflow" ]
+      test: ["CMD", "pg_isready", "-U", "airflow"]
       interval: 5s
       retries: 5
+      start_period: 20s
     restart: always
+    logging: *default-logging
 
   airflow-api-server:
     <<: *airflow-common
@@ -121,7 +133,8 @@ services:
     ports:
       - 8080:8080
     healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      test:
+        ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -137,9 +150,11 @@ services:
     image: rnwood/smtp4dev:v3
     restart: always
     ports:
-      - '5001:80'
-      - '25:25' # Change the number before : to the port the SMTP server should be accessible on
-      - '143:143' # Change the number before : to the port the IMAP server should be accessible on
+      - "5001:80"
+      - "25:25" # Change the number before : to the port the SMTP server should be accessible on
+      - "143:143" # Change the number before : to the port the IMAP server should be accessible on
+    networks:
+      - app
     volumes:
       - smtp4dev-data:/smtp4dev
     environment:
@@ -162,14 +177,25 @@ services:
       - DISABLE_SECURITY_PLUGIN=true
     ports:
       - 9200:9200
+    networks:
+      - app
     volumes:
       - opensearch-data:/usr/share/opensearch/data
     healthcheck:
-      test: [ "CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -qv '\"status\":\"red\"'" ]
+      test:
+        [
+          "CMD-SHELL",
+          'curl -s http://localhost:9200/_cluster/health | grep -qv ''"status":"red"''',
+        ]
       interval: 10s
       timeout: 10s
       retries: 10
     restart: always
+
+networks:
+  db:
+    internal: true
+  app: {}
 
 volumes:
   smtp4dev-data:
