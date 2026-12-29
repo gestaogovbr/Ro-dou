@@ -144,3 +144,30 @@ def test_generate_sql_publication_scope_treats_ignored_terms_as_plain_text():
         r"dou_inlabs.unaccent(texto) !~* "
         r"dou_inlabs.unaccent('(?<!\w)Rio Grande \(FURG\)(?!\w)')"
     ) in select
+
+
+def test_generate_sql_parentheses_without_operators_are_plain_text():
+    """A term like "... (SUS)" must not break the query."""
+    select = INLABSSQLModeHook._generate_sql(
+        {
+            "texto": ["Sistema Único de Saúde (SUS)"],
+            "pubdate": ["2026-09-23"],
+        }
+    )["select"]
+
+    assert (
+        r"dou_inlabs.unaccent(texto) ~* "
+        r"dou_inlabs.unaccent('(?<!\w)Sistema Único de Saúde \(SUS\)(?!\w)')"
+    ) in select
+
+
+def test_report_text_terms_split_only_terms_with_operators():
+    assert INLABSSQLModeHook._report_text_terms(
+        [
+            "Sistema Único de Saúde (SUS)",
+            "(MGI | ministério) & designar ! paraná",
+            " ANS ",
+            "",
+            "   ",
+        ]
+    ) == ["Sistema Único de Saúde (SUS)", "MGI", "ministério", "designar", "ANS"]
