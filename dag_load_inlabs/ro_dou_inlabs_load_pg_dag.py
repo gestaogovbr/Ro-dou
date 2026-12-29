@@ -99,8 +99,10 @@ def load_inlabs():
         import requests
         from bs4 import BeautifulSoup
         import zipfile
+        from datetime import date
         from urllib.parse import urljoin
         from airflow.sdk.bases.hook import BaseHook  # type: ignore
+        from ro_dou_src.utils.date import is_dou_business_day  # type: ignore
 
         def _create_directories(path):
             os.makedirs(path, exist_ok=True)
@@ -129,14 +131,15 @@ def load_inlabs():
                 urljoin(inlabs_conn.host, f"index.php?p={reference_date}"),
                 headers=headers,
             )
+            # A day without publication answers 2xx with no links; an HTTP
+            # error means INLABS is unavailable and must fail the task.
+            response.raise_for_status()
             soup = BeautifulSoup(response.text, "html.parser")
             a_tags = soup.find_all("a", title="Baixar Arquivo")
             files = [
                 tag.get("href") for tag in a_tags if tag.get("href").endswith(".zip")
             ]
             logging.info("Files found: %s", files)
-            if not files:
-                raise ValueError("No files found for this date: %s" % reference_date)
             return files
 
         def _download_files():
@@ -149,7 +152,18 @@ def load_inlabs():
             files = _find_files(session, headers)
 
             if not files:
-                logging.error("Files not found for date %s", reference_date)
+                # A business day must have an edition: fail, so the retries
+                # wait for a late publication and the failure is notified.
+                if is_dou_business_day(date.fromisoformat(reference_date)):
+                    raise ValueError(
+                        f"No files found for business day {reference_date}"
+                    )
+                # Weekends and holidays may have no edition: skip the load
+                # instead of failing, retrying and sending a failure alert.
+                logging.warning(
+                    "No INLABS files for %s (weekend or holiday); skipping load.",
+                    reference_date,
+                )
                 return False
 
             for file in files:
@@ -158,6 +172,7 @@ def load_inlabs():
                     urljoin(inlabs_conn.host, f"index.php{file}"),
                     headers=headers,
                 )
+                r.raise_for_status()
                 with open(os.path.join(dest_path, file.split("dl=")[1]), "wb") as f:
                     f.write(r.content)
 
